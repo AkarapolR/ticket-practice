@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>ซ้อมกดบัตรที่นั่งติดกัน</title>
+<meta name="description" content="หน้าซ้อมกดบัตรคอนเสิร์ตแบบจำลอง เลือก 2 ที่นั่งติดกันให้ทันก่อนคนอื่นซื้อหมด ไม่ใช่เว็บขายบัตร ไม่มีการจ่ายเงินจริง">
+<meta property="og:title" content="ซ้อมกดบัตรที่นั่งติดกัน">
+<meta property="og:description" content="หน้าซ้อมกดบัตรคอนเสิร์ตแบบจำลอง เลือก 2 ที่นั่งติดกันให้ทันก่อนคนอื่นซื้อหมด ไม่ใช่เว็บขายบัตร ไม่มีการจ่ายเงินจริง">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#14c6ba">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314c6ba'/%3E%3Cpath d='M6 8h9v9H6zM17 8h9v9h-9zM5 19h11v5H5zM17 19h10v5H17z' fill='%2304211f'/%3E%3C/svg%3E">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;600&family=Bai+Jamjuree:wght@600;700&display=swap">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#fff,#0d1716);--ink:light-dark(#0b201e,#e8f4f2);--soft:light-dark(#47605c,#a5bbb7);
+  --line:light-dark(#bccdca,#354946);--gone:light-dark(#dfe5e4,#1f2d2b);--hot:light-dark(#c90f45,#ff7598);
+  --teal:#14c6ba;--onteal:#04211f;
+  --p900:#d3191c;--p1200:#5a2cf0;--p1500:#14c6ba;--p2000:#a21fdd;--p2500:#ff6b16;--p3000:#f0da2a;--p4000:#ff45b5;--pitch:#a4de35}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:16px/1.6 Anuphan,"Noto Sans Thai",sans-serif;overflow-x:clip}
+main{flex:1 0 auto;display:flex;flex-direction:column}
+h1,h2,.big,#clock{font-family:"Bai Jamjuree",Anuphan,sans-serif;font-weight:700;line-height:1.3;margin:0}
+h1{font-size:clamp(32px,4.4vw,50px);text-wrap:balance}h2{font-size:clamp(26px,3vw,34px);text-wrap:balance}h1:focus,h2:focus{outline:0}
+p{margin:0}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border-radius:10px;min-height:44px;padding:8px 18px}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.go{border:0;background:var(--ink);color:var(--bg);font-weight:600;font-size:18px;min-height:54px;padding:10px 28px}
+.go:disabled{background:var(--gone);color:var(--soft);cursor:not-allowed}
+.ghost{border:1.5px solid currentColor;background:none}
+.scroll{overflow-x:auto}
+
+/* top bar during a round */
+#hud{position:sticky;top:0;z-index:3;background:var(--teal);color:var(--onteal);display:flex;align-items:center;gap:20px;padding:8px max(16px,3vw)}
+#hud p{line-height:1.35}#clock{font-size:30px;font-variant-numeric:tabular-nums;display:block;line-height:1.1}
+#hud .pairs{flex:1}#hud .bar{margin-top:5px}#pairs{font-variant-numeric:tabular-nums}
+.bar{display:block;height:8px;border-radius:4px;background:color-mix(in srgb,currentColor 22%,transparent);overflow:hidden}
+.bar i{display:block;height:100%;background:currentColor;border-radius:4px}
+
+/* first screen */
+#home{flex:1;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
+.brief{color-scheme:light;background:var(--teal);color:var(--onteal);padding:clamp(24px,4vw,56px) max(16px,4vw);display:flex;flex-direction:column;justify-content:center;gap:20px}
+.brief .go{background:var(--onteal);color:#fff;width:100%}
+fieldset{border:0;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+legend{padding:0;margin-bottom:6px;font-weight:600}
+fieldset label{border:2px solid var(--onteal);border-radius:10px;padding:8px 10px;cursor:pointer;line-height:1.35;text-align:center}
+fieldset b,fieldset span{display:block}
+fieldset input{position:absolute;opacity:0}
+fieldset label:has(:checked){background:var(--onteal);color:#fff}
+fieldset label:has(:focus-visible){outline:3px solid #fff;outline-offset:2px}
+.check{display:flex;align-items:center;gap:10px;min-height:44px;margin-block:8px;cursor:pointer}
+.check input{width:22px;height:22px;accent-color:var(--onteal)}
+#past ol{margin:4px 0 0;padding:0;list-style:none;font-size:15px}
+#past li{display:grid;grid-template-columns:4.5em 3.5em 1fr;gap:8px;border-top:1px solid color-mix(in srgb,var(--onteal) 30%,transparent);padding:3px 0}
+figure{margin:0;padding:clamp(16px,3vw,40px);display:flex;flex-direction:column;justify-content:center;gap:8px}
+figcaption{color:var(--soft);font-size:15px;text-align:center}
+
+/* stadium plan */
+svg{display:block;width:100%;height:auto}
+svg text{font:600 14px Anuphan,sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.r0 text{font-size:12px}.r2 text{font-size:23px}
+.z path{stroke:var(--bg);stroke-width:3}
+#liveMap .z{cursor:pointer}#liveMap .z:hover path{stroke:var(--ink)}
+.p900{fill:var(--p900)}.p1200{fill:var(--p1200)}.p1500{fill:var(--p1500)}.p2000{fill:var(--p2000)}.p2500{fill:var(--p2500)}.p3000{fill:var(--p3000)}.p4000{fill:var(--p4000)}
+.z text{fill:#04211f}.l900 text,.l2000 text{fill:#fff}
+.z.out path{fill:var(--gone)}.z.out text{fill:var(--soft)}
+
+/* steps */
+.page{width:100%;max-width:1240px;margin-inline:auto;padding:20px max(16px,3vw) 32px}
+.mid{width:100%;max-width:560px;margin:auto;padding:32px 16px;display:grid;gap:16px;text-align:center}
+.big{font-size:clamp(64px,16vw,120px);line-height:1;font-variant-numeric:tabular-nums}
+.mid .bar{color:var(--teal);height:14px;border-radius:7px}
+.dates{display:grid;gap:12px}
+.dates button{border:2px solid var(--line);background:none;padding:18px;text-align:start;display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.dates b{font-size:20px}.dates button:hover{border-color:var(--ink)}
+.two{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:28px;align-items:start;margin-top:8px}
+#zoneList{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:8px;margin-top:8px}
+#zoneList button{border:2px solid var(--p1500);background:none;padding:6px 8px;min-height:52px}
+#zoneList b{display:block;line-height:1.4}#zoneList .bar{height:6px;color:var(--p1500)}
+#zoneList button:disabled{border-color:var(--gone);color:var(--soft);cursor:not-allowed}
+
+/* seats */
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.pitch{background:var(--pitch);color:#1c2b02;text-align:center;border-radius:8px;margin-block:12px;padding:2px 8px;font-size:15px}
+#grid{--s:38px;display:grid;grid-template-columns:20px repeat(var(--cols),var(--s));gap:4px;width:max-content;margin-inline:auto;padding:4px}
+#grid span{position:sticky;left:0;z-index:1;align-self:stretch;display:grid;place-items:center;background:var(--bg);color:var(--soft);font-size:14px}
+#grid p{grid-column:1/-1;justify-self:start;position:sticky;left:0;font-size:15px;font-weight:600;padding-top:8px}
+.seat{height:var(--s);min-height:0;padding:0;border:2px solid var(--p1500);border-radius:8px 8px 4px 4px;background:none;font-size:13px;font-variant-numeric:tabular-nums}
+.seat.p1200{border-color:light-dark(#5a2cf0,#9d85ff)}.seat.p2000{border-color:light-dark(#a21fdd,#d07bf5)}.seat.p2500{border-color:var(--p2500)}.seat.p3000{border-color:var(--p3000)}.seat.p4000{border-color:var(--p4000)}.seat.p900{border-color:var(--p900)}
+.seat.x{border-color:transparent;background:var(--gone);color:transparent;cursor:not-allowed}
+.seat.me{background:var(--ink);border-color:var(--ink);color:var(--bg);font-weight:600}
+.seat.hit{animation:hit .7s}
+@keyframes hit{0%,40%{background:var(--hot);border-color:var(--hot);transform:scale(1.12)}}
+.tray{position:sticky;bottom:0;z-index:2;background:var(--bg);border-top:2px solid var(--ink);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;margin-top:14px}
+.warn{color:var(--hot);font-weight:600}
+
+/* checkout and result */
+dl{margin:0;text-align:start;border-top:1px solid var(--line)}
+dl div{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--line)}
+dt{color:var(--soft)}dd{margin:0;font-weight:600;text-align:end}
+#hold{font-variant-numeric:tabular-nums}
+#done{max-width:640px}
+.won main{background:var(--teal);color:var(--onteal)}.won #bars .bar{color:var(--onteal)}
+#bars{display:grid;gap:10px;text-align:start}
+#bars div{display:grid;grid-template-columns:9em minmax(0,1fr) 5em;gap:12px;align-items:center}
+#bars .bar{height:16px;border-radius:4px;color:var(--teal)}#bars b{text-align:end;font-variant-numeric:tabular-nums}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+
+#toast{position:fixed;left:50%;top:84px;translate:-50% 0;z-index:5;width:max-content;max-width:calc(100vw - 32px);background:var(--hot);color:var(--bg);font-weight:600;padding:10px 18px;border-radius:10px}
+#busy{position:fixed;inset:0;z-index:4;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 78%,transparent)}
+#busy p{font-weight:600;font-size:20px;padding-inline:16px;text-align:center}
+#busy p::before{content:"";display:block;width:44px;height:44px;margin:0 auto 12px;border-radius:50%;border:5px solid var(--line);border-top-color:var(--teal);animation:turn .8s linear infinite}
+@keyframes turn{to{rotate:1turn}}
+footer{padding:16px max(16px,3vw);color:var(--soft);font-size:14px;border-top:1px solid var(--line)}
+footer{text-align:center}footer p{max-width:90ch;margin-inline:auto}
+@media(max-width:860px){
+  #home,.two{grid-template-columns:minmax(0,1fr)}.brief{justify-content:start}
+  .r0 text,.r1 text{display:none}.r2 text{font-size:28px}
+}
+@media(max-width:600px){
+  #grid{--s:33px;margin-inline:0}#hud{gap:12px;font-size:14px}#clock{font-size:24px}#hud .ghost{padding-inline:10px}
+  .tray .go{padding-inline:18px}.tray p{font-size:15px;line-height:1.4}#bars div{grid-template-columns:7.5em minmax(0,1fr) 4.2em}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<header id="hud" hidden>
+  <p><b id="clock">0:00</b>หลังเปิดขาย</p>
+  <div class="pairs"><p>ราคา 1,500 เหลือที่ติดกัน <b id="pairs">0</b> คู่</p><span class="bar"><i id="pairsBar"></i></span></div>
+  <button class="ghost" id="quit">เลิกรอบนี้</button>
+</header>
+
+<main>
+  <section id="home">
+    <div class="brief">
+      <h1>ซ้อมกดบัตร 2 ที่นั่งติดกัน</h1>
+      <p>เป้าหมายคือรอบเสาร์ 13 ก.พ. ราคา 1,500 บาท 2 ที่ติดกันในแถวเดียว ระหว่างที่คุณเลือก คนอื่นซื้อแข่งอยู่ตลอด</p>
+      <form id="setup">
+        <fieldset>
+          <legend>ให้บัตรหมดเร็วแค่ไหน</legend>
+          <label><input type="radio" name="level" id="lv-fast" value="fast"><b>ไว</b><span>3 นาที</span></label>
+          <label><input type="radio" name="level" id="lv-faster" value="faster" checked><b>ไวมาก</b><span>2 นาที</span></label>
+          <label><input type="radio" name="level" id="lv-brutal" value="brutal"><b>โหด</b><span>1 นาที</span></label>
+        </fieldset>
+        <label class="check"><input type="checkbox" id="skip">ข้ามการรอคิว ไปหน้าเลือกรอบทันที</label>
+        <button class="go">เริ่มซ้อม</button>
+      </form>
+      <div id="past" hidden><p id="pastSum"></p><ol id="pastList"></ol></div>
+    </div>
+    <figure>
+      <div id="homeMap"></div>
+      <figcaption>สีฟ้าอมเขียวคือราคา 1,500 ระวัง E3G ถึง E3N แถวหลังเป็นราคา 1,200</figcaption>
+    </figure>
+  </section>
+
+  <section id="wait" class="mid" hidden>
+    <h2>เปิดขายในอีก</h2>
+    <p class="big" id="count">5</p>
+    <p>ปุ่มจะกดได้เมื่อนับถึง 0 กดให้เร็วที่สุด</p>
+    <button class="go" id="buy" disabled>ซื้อบัตร</button>
+  </section>
+
+  <section id="queue" class="mid" hidden>
+    <h2>คนที่อยู่ก่อนหน้าคุณ</h2>
+    <p class="big" id="pos">0</p>
+    <span class="bar"><i id="posBar"></i></span>
+    <p>ถึงคิวแล้วหน้านี้จะเปลี่ยนเอง ระหว่างนี้บัตรเริ่มถูกซื้อไปแล้ว</p>
+    <button class="ghost" id="refresh">รีเฟรชหน้า</button>
+  </section>
+
+  <section id="date" class="mid" hidden>
+    <h2>เลือกรอบการแสดง</h2>
+    <div class="dates">
+      <button data-date="13"><b>เสาร์ 13 ก.พ. 2570</b><span>19.00 น.</span></button>
+      <button data-date="14"><b>อาทิตย์ 14 ก.พ. 2570</b><span>19.00 น.</span></button>
+    </div>
+  </section>
+
+  <section id="map" class="page" hidden>
+    <h2>เลือกโซน</h2>
+    <div class="two">
+      <div id="liveMap"></div>
+      <div><p>โซนที่มีราคา 1,500 แถบสีคือที่นั่งราคานี้ที่ยังว่าง</p><div id="zoneList"></div></div>
+    </div>
+  </section>
+
+  <section id="seats" class="page" hidden>
+    <div class="head"><h2 id="zoneName"></h2><button class="ghost" id="back">เปลี่ยนโซน</button></div>
+    <p class="pitch">สนามและเวทีอยู่ด้านนี้</p>
+    <div class="scroll" id="gridBox"><div id="grid"></div></div>
+    <div class="tray"><p id="picked"></p><button class="go" id="confirm">ยืนยันที่นั่ง</button></div>
+  </section>
+
+  <section id="pay" class="mid" hidden>
+    <h2>ตรวจให้ครบก่อนจ่าย</h2>
+    <p>ระบบเก็บที่นั่งให้อีก <b id="hold">1:00</b> นาที</p>
+    <dl id="bill"></dl>
+    <button class="go" id="payNow">จ่ายเงิน (จำลอง)</button>
+    <button class="ghost" id="redo">ไม่ใช่ที่ต้องการ เลือกใหม่</button>
+  </section>
+
+  <section id="done" class="mid" hidden>
+    <h2 id="verdict"></h2>
+    <p id="advice"></p>
+    <div id="bars"></div>
+    <div class="pair"><button class="go" id="again">ซ้อมอีกรอบ</button><button class="ghost" id="toHome">เปลี่ยนความเร็ว</button></div>
+  </section>
+</main>
+
+<footer><p>หน้านี้ใช้ซ้อมเท่านั้น ไม่ใช่เว็บขายบัตร ไม่มีการจองหรือจ่ายเงินจริง ชื่อโซนและราคาอ่านจากผังที่ผู้จัดประกาศ ส่วนจำนวนที่นั่ง ความเร็วที่บัตรหมด และหน้าตาแต่ละขั้นเป็นค่าสมมติ</p></footer>
+<p id="toast" role="status" hidden></p>
+<div id="busy" hidden><p id="busyText"></p></div>
+
+<script src="sim.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
