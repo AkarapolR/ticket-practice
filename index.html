@@ -18,7 +18,8 @@
   --teal:#14c6ba;--onteal:#04211f;
   --p900:#d3191c;--p1200:#5a2cf0;--p1500:#14c6ba;--p2000:#a21fdd;--p2500:#ff6b16;--p3000:#f0da2a;--p4000:#ff45b5;--pitch:#a4de35}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
+/* manipulation: two quick taps no longer zoom the page on iPhone; scrolling and pinch zoom still work */
+*{box-sizing:border-box;min-width:0;touch-action:manipulation}
 [hidden]{display:none!important}
 html,body{height:100%}
 body{margin:0;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:16px/1.6 Anuphan,"Noto Sans Thai",sans-serif;overflow-x:clip}
