@@ -45,11 +45,12 @@
   const rowOf = (z, seat) => Math.floor(seat / z.cols);
   const priceOf = (z, seat) => (rowOf(z, seat) >= z.cheapFrom ? 1200 : z.price);
 
-  // How much people like a seat inside its zone: front rows and the middle score higher.
-  const appeal = (z, seat) => {
-    const mid = (z.cols - 1) / 2;
-    return 0.6 * (1 - rowOf(z, seat) / (z.rows - 1)) + 0.4 * (1 - Math.abs(seat % z.cols - mid) / mid);
+  // How much people like a group of seats inside its zone: next to an aisle first, then the front rows.
+  const appeal = (z, seat, size = 1) => {
+    const col = seat % z.cols, toAisle = Math.min(col, z.cols - col - size);
+    return 0.6 / (1 + toAisle) + 0.4 * (1 - rowOf(z, seat) / (z.rows - 1));
   };
+  const ANYWHERE = 0.3; // share of buyers who take whatever they hit. Made-up number.
 
   // The order in which other buyers empty a zone, in groups of 1 to 4 neighbouring seats.
   function buyingOrder(z, rng) {
@@ -70,8 +71,9 @@
       let from = starts(size);
       while (!from.length) from = starts(--size);
       let best = from[0], score = -1;
-      for (let i = 0; i < 5; i++) {
-        const s = from[Math.floor(rng() * from.length)], a = appeal(z, s + (size >> 1));
+      const looks = rng() < ANYWHERE ? 1 : 12; // how many places this buyer compares
+      for (let i = 0; i < looks; i++) {
+        const s = from[Math.floor(rng() * from.length)], a = appeal(z, s, size);
         if (a > score) { score = a; best = s; }
       }
       for (let k = 0; k < size; k++) { free[best + k] = 0; order.push(best + k); }

@@ -4,7 +4,7 @@
   const $ = id => document.getElementById(id);
   const ROUND = 'booking-round-v1';     // sessionStorage: the round being played, so F5 can continue it
   const RESULTS = 'booking-results-v1'; // localStorage: past results
-  const HOLD = 60, MAX_SEATS = 4;
+  const HOLD = 180, MAX_SEATS = 4; // seconds to fill in the names and pay. Made-up number.
   const LIMIT = 20, WINDOW = 10, PAUSE = 15; // more than 20 requests in 10 s = a 15 s pause. Made-up numbers.
   const DATES = { 13: 'Sat 13 Feb 2027 19:00', 14: 'Sun 14 Feb 2027 19:00' };
   const TAKEN = 'ที่นั่งถูกเลือกแล้ว กรุณาเลือกที่นั่งใหม่ / The selected seat is not available. Please select new seat.';
@@ -202,7 +202,26 @@
     const lines = [['รอบการแสดง', DATES[round.date]], ['โซนที่นั่ง', round.zone], ['เลขที่นั่ง', seats.map(seatName).join(', ')],
       ['ราคาบัตร', `${num(each)} x ${seats.length}`], ['รวมค่าออกบัตรใบละ 30', num((each + Sim.FEE) * seats.length) + ' บาท']];
     $('bill').innerHTML = rows(lines);
+    drawHolders();
     show('pay');
+  }
+
+  function drawHolders() {
+    $('peopleError').textContent = '';
+    $('holders').innerHTML = round.held.seats.map(s => `<fieldset><legend>ที่นั่ง ${seatName(s)}</legend>
+      <label><span>ชื่อและนามสกุล</span><input data-kind="name" autocomplete="off" autocapitalize="words" spellcheck="false"></label>
+      <label><span>เลขบัตรประชาชน 13 หลัก (ใช้เลขสมมติ)</span><input data-kind="id" autocomplete="off" inputmode="numeric" placeholder="0000000000000"></label></fieldset>`).join('');
+  }
+
+  // Only checks that the boxes are filled in. What was typed is never saved or sent.
+  function pay() {
+    const filled = i => (i.dataset.kind === 'id' ? /^\d{13}$/.test(i.value.replace(/[\s-]/g, '')) : i.value.trim() !== '');
+    const inputs = [...$('holders').querySelectorAll('input')], wrong = inputs.filter(i => !filled(i));
+    for (const i of inputs) i.setAttribute('aria-invalid', wrong.includes(i));
+    $('peopleError').textContent = !wrong.length ? '' : wrong.some(i => !i.value.trim()) ? 'กรอกข้อมูลให้ครบทุกช่อง' : 'เลขบัตรประชาชนต้องมี 13 หลัก';
+    if (wrong.length) return wrong[0].focus();
+    round.filledIn = now() - (round.held.until - HOLD);
+    ask('กำลังจ่ายเงินจำลอง', 1.5, () => finish(true));
   }
   const rows = list => list.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
 
@@ -218,21 +237,22 @@
     const why = { date: 'ผิดรอบ ต้องเป็นเสาร์ 13 ก.พ.', price: 'ราคาไม่ใช่ 1,500', count: `ได้ ${seats.length} ที่ แต่ตั้งเป้าไว้ ${round.want} ที่`, apart: 'ที่นั่งไม่ติดกันในแถวเดียว' };
     const got = round.want === 1 ? 'ได้ 1 ที่' : `ได้ ${round.want} ที่ติดกัน`;
     const onAisle = ok && Sim.onAisle(z, seats);
-    $('verdict').textContent = ok && round.aisle ? `${onAisle ? `${got} ริมทางเดินกลาง` : `${got} แต่ไม่ใช่ริมทางเดินกลาง`} ใน ${clock(round.securedAt)} นาที`
+    const edge = seats.some(s => s % z.cols === 0 || s % z.cols === z.cols - 1);
+    const otherAisle = ok && edge && !onAisle;
+    $('verdict').textContent = ok && round.aisle ? `${onAisle ? `${got} ริมทางเดินกลาง` : otherAisle ? `${got} ริมทางเดิน แต่ไม่ใช่ฝั่งกลาง` : `${got} แต่ไม่ติดทางเดิน`} ใน ${clock(round.securedAt)} นาที`
       : ok ? `${got} ใน ${clock(round.securedAt)} นาที` : paid ? 'ได้บัตร แต่ไม่ตรงเป้าหมาย' : 'หมดเวลา ไม่ได้บัตรรอบนี้';
     $('advice').textContent = wrong.length ? wrong.map(w => why[w]).join(' และ ')
       : round.blocks ? 'โดนพักการใช้งาน ลองกดให้ช้าลง ไม่เกินวินาทีละครั้ง'
         : ok && round.aisle && !onAisle ? 'ได้บัตรแล้ว ถือว่าใช้ได้ รอบหน้าลองไล่ริมให้ครบ 2 โซนก่อนค่อยเอาคู่อื่น'
         : !paid ? 'พอโซนเกือบเต็ม ไล่กดที่ที่ยังดูว่างทีละที่ ปิดด้วย ESC พอหมดแล้วกด F5 ที่เดิมอาจหลุดจริงในรอบถัดไป'
           : round.hits > 5 ? 'กดเจอที่ที่มีคนเลือกแล้วหลายครั้ง ถ้าเข้าโซนได้เร็ว ให้เริ่มจากแถวหลังก่อน' : 'ดีมาก ลองเพิ่มความเร็วอีกระดับ';
-    const edge = seats.some(s => s % z.cols === 0 || s % z.cols === z.cols - 1);
     const fromDrop = seats.some(s => round.securedAt >= z.backFrom[s]);
     $('stats').innerHTML = rows([
-      ...(paid ? [['ที่นั่ง', `${round.zone} ${seats.map(seatName).join(', ')}`], ['อยู่ริมโซน', edge ? 'ใช่' : 'ไม่ใช่'], ['เป็นที่นั่งหลุด', fromDrop ? 'ใช่' : 'ไม่ใช่']] : []),
+      ...(paid ? [['ที่นั่ง', `${round.zone} ${seats.map(seatName).join(', ')}`], ['ติดทางเดิน', Sim.onAisle(z, seats) ? 'ใช่ ฝั่งกลาง' : edge ? 'ใช่ ฝั่งอื่น' : 'ไม่ใช่'], ['เป็นที่นั่งหลุด', fromDrop ? 'ใช่' : 'ไม่ใช่'], ['กรอกชื่อและเลขบัตร', Math.round(round.filledIn) + ' วินาที']] : []),
       ...(round.aisle ? [['เปิดผังจนกดที่ริมครั้งแรก', round.foundIn === null ? 'ยังไม่ได้กด' : round.foundIn.toFixed(1) + ' วินาที']] : []),
       ['เจอที่นั่งที่มีคนเลือกแล้ว', round.hits + ' ครั้ง'], ['กด F5', round.reloads + ' ครั้ง'], ['โดนพักการใช้งาน', round.blocks + ' ครั้ง'],
     ]);
-    write(localStorage, RESULTS, [{ ok, level: round.level, secs: round.securedAt, aisle: round.aisle, onAisle, foundIn: round.foundIn }, ...(read(localStorage, RESULTS) || [])].slice(0, 50));
+    write(localStorage, RESULTS, [{ ok, level: round.level, secs: round.securedAt, aisle: round.aisle, onAisle, otherAisle, foundIn: round.foundIn }, ...(read(localStorage, RESULTS) || [])].slice(0, 50));
     const setup = round;
     endRound();
     $('again').onclick = () => start(setup);
@@ -251,7 +271,7 @@
     $('past').textContent = `ได้ตามเป้า ${won.length} จาก ${past.length} รอบ` + (won.length ? ` เร็วสุด ${clock(Math.min(...won.map(p => p.secs)))} นาที` : '');
     const goal = past.filter(p => p.aisle), found = goal.filter(p => p.foundIn != null).map(p => p.foundIn);
     $('pastAisle').hidden = !goal.length;
-    $('pastAisle').textContent = `โหมดริมทางเดิน ${goal.length} รอบ: ได้ริม ${goal.filter(p => p.onAisle).length} ได้คู่อื่น ${goal.filter(p => p.ok && !p.onAisle).length}`
+    $('pastAisle').textContent = `โหมดริมทางเดิน ${goal.length} รอบ: ริมฝั่งกลาง ${goal.filter(p => p.onAisle).length} ริมฝั่งอื่น ${goal.filter(p => p.otherAisle).length} ไม่ติดทางเดิน ${goal.filter(p => p.ok && !p.onAisle && !p.otherAisle).length}`
       + (found.length ? ` หาที่ริมเจอเร็วสุด ${Math.min(...found).toFixed(1)} วินาที` : '');
     show('home');
   }
@@ -319,7 +339,7 @@
   $('back').addEventListener('click', openZones);
   $('openAvail').addEventListener('click', () => ask('กำลังโหลด', between(0.2, 0.6), () => { drawAvail(); $('avail').showModal(); }));
   $('availReload').addEventListener('click', () => ask('', between(0.2, 0.6), drawAvail));
-  $('payNow').addEventListener('click', () => ask('กำลังจ่ายเงินจำลอง', 1.5, () => finish(true)));
+  $('people').addEventListener('submit', e => { e.preventDefault(); pay(); });
   $('redo').addEventListener('click', () => giveBack());
   $('reload').addEventListener('click', () => location.reload());
   $('quit').addEventListener('click', goHome);

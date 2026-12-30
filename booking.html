@@ -105,6 +105,15 @@ dl div{display:flex;justify-content:space-between;gap:14px;border-bottom:1px sol
 #mini{background:#000;margin:14px 16px 0;padding:6px 20%}#mini .z:not(.on){opacity:.4}
 .ok{color:#199a19;border:1px solid;border-radius:3px;padding:0 6px;font-size:14px}
 
+/* ticket holders */
+#people,#holders{display:grid;gap:14px}
+#holders fieldset{grid-template-columns:minmax(0,1fr);border:1px solid var(--line);border-radius:8px;padding:12px}
+#holders label{border:0;padding:0;text-align:start;cursor:text}
+#holders label span{font-size:15px;color:var(--soft)}#holders label:has(:focus-visible){outline:0}
+#holders input{position:static;opacity:1;display:block;width:100%;min-height:44px;margin-top:4px;padding:6px 10px;border:1.5px solid #888;border-radius:6px;font:inherit;font-size:17px}
+#holders input[aria-invalid=true]{border-color:#d00000;background:#fff1f1}
+#peopleError{color:#c00000;font-weight:600}#peopleError:empty{display:none}
+
 /* message window */
 dialog{border:0;border-radius:8px;padding:18px 24px 20px;width:min(480px,calc(100vw - 32px));max-height:80vh;text-align:center;color:#222}
 dialog::backdrop{background:#000000b0}
@@ -220,10 +229,15 @@ footer{padding:14px 16px;text-align:center;font-size:14px;color:var(--soft);bord
   </section>
 
   <section id="pay" class="mid" hidden>
-    <h2>ขั้นตอนที่ 3/4 ตรวจรายการก่อนจ่าย</h2>
+    <h2>ขั้นตอนที่ 3/4 กรอกชื่อผู้ถือบัตรก่อนจ่าย</h2>
     <p>ที่นั่งถูกเก็บไว้ให้อีก <b id="hold">1:00</b> นาที</p>
     <dl id="bill"></dl>
-    <button class="red" id="payNow">จ่ายเงิน (จำลอง)</button>
+    <form id="people" autocomplete="off" novalidate>
+      <p><b>ใช้เลขสมมติ อย่าใส่เลขบัตรประชาชนจริง</b> หน้านี้ไม่เก็บและไม่ส่งสิ่งที่พิมพ์</p>
+      <div id="holders"></div>
+      <p id="peopleError" role="alert"></p>
+      <button class="red" id="payNow">จ่ายเงิน (จำลอง)</button>
+    </form>
     <button class="plain" id="redo">ไม่ใช่ที่ต้องการ เลือกใหม่</button>
   </section>
 
