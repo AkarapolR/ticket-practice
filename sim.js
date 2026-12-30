@@ -110,25 +110,40 @@
     for (const z of ZONES) {
       const order = buyingOrder(z, rng), n = order.length, emptyAt = sellOut * (1 - 0.6 * z.heat);
       const soldAt = new Float64Array(n), backFrom = new Float64Array(n).fill(Infinity), backUntil = new Float64Array(n);
-      const shownUntil = new Float64Array(n);
+      const shownUntil = new Float64Array(n), hiddenFrom = new Float64Array(n).fill(Infinity);
+      const triedFrom = new Float64Array(n).fill(Infinity), triedUntil = new Float64Array(n);
       order.forEach((s, i) => {
         soldAt[s] = emptyAt * (1 - Math.pow(1 - (i + 1) / n, 2 / 3)); // soldShare turned round
         shownUntil[s] = soldAt[s] + 2 + 8 * rng();
       });
+      // Buyers who choose seats, change their mind and let go a few seconds later. This makes the free count go up again.
+      for (let i = 0; i + 1 < n; i += 2) {
+        const seats = [order[i], order[i + 1]], last = Math.min(...seats.map(s => soldAt[s])) - 1;
+        if (last < 4 || rng() > 0.9) continue;
+        const from = last * Math.sqrt(rng()), until = Math.min(last, from + 3 + 7 * rng());
+        for (const s of seats) { triedFrom[s] = from; triedUntil[s] = until; }
+      }
       const neverPaid = seats => {
         const soonest = Math.max(...seats.map(s => soldAt[s])) + 30; // unpaid seats come back at any time until the round ends
-        const from = soonest + (endsAt - 15 - soonest) * rng(), until = from + 1.5 + 3 * (1 - z.heat) + 3 * rng();
-        for (const s of seats) { backFrom[s] = from; backUntil[s] = until; shownUntil[s] = until + 2 + 8 * rng(); }
+        const from = soonest + (endsAt - 15 - soonest) * rng();
+        // Others hunt for these seats too: often gone within 2 s, sometimes later, and sometimes only one of them is taken.
+        const until = from + 1 + 3 * (1 - z.heat) + 5 * rng() ** 2, slow = rng() < 0.3 ? seats[Math.floor(rng() * seats.length)] : -1;
+        const hides = rng() < 0.5; // half of them leave the map like a paid seat and show up again when they are let go
+        for (const s of seats) {
+          backFrom[s] = from; backUntil[s] = until + (s === slow ? 1 + 3 * rng() : 0);
+          if (hides) hiddenFrom[s] = shownUntil[s];
+          shownUntil[s] = backUntil[s] + 2 + 8 * rng();
+        }
       };
       for (let i = 0; i + 1 < n; i++) {
         const a = order[i], b = order[i + 1];
-        if (!adjacent(z, [a, b]) || rng() > 0.06) continue;
+        if (!adjacent(z, [a, b]) || rng() > 0.14) continue;
         neverPaid([a, b]);
         i++;
       }
       // Aisle practice: far more unpaid seats on the aisle than in a normal round, so there is something to hunt.
       if (aisle) for (const seats of aisleSeats(z, aisle)) if (rng() < 0.4) neverPaid(seats);
-      zones.set(z.id, { ...z, soldAt, backFrom, backUntil, shownUntil });
+      zones.set(z.id, { ...z, soldAt, backFrom, backUntil, shownUntil, hiddenFrom, triedFrom, triedUntil });
     }
     return { sellOut, endsAt, zones };
   }
@@ -140,9 +155,11 @@
     return list;
   }
   const onAisle = (z, seats) => aisleSeats(z, seats.length).some(group => group.every(s => seats.includes(s)));
-  const isFree = (z, seat, t) => t < z.soldAt[seat] || (t >= z.backFrom[seat] && t < z.backUntil[seat]);
-  const looksFree = (z, seat, t) => t < z.shownUntil[seat]; // what the map shows
-  const countShown = (z, t) => z.shownUntil.reduce((n, until) => n + (t < until), 0);
+  const isTried = (z, seat, t) => t >= z.triedFrom[seat] && t < z.triedUntil[seat];
+  const isFree = (z, seat, t) => (t < z.soldAt[seat] && !isTried(z, seat, t)) || (t >= z.backFrom[seat] && t < z.backUntil[seat]);
+  const looksFree = (z, seat, t) => // what the map and the list of free seats show
+    t < z.shownUntil[seat] && !isTried(z, seat, t) && !(t >= z.hiddenFrom[seat] && t < z.backFrom[seat]);
+  const countShown = (z, t) => z.soldAt.reduce((n, _, seat) => n + looksFree(z, seat, t), 0);
 
   // Quick at first, slower near the end.
   const soldShare = x => (x >= 1 ? 1 : 1 - Math.pow(1 - x, 1.5));
@@ -223,7 +240,7 @@
   const Sim = {
     LEVELS, TARGET, FEE, FREE, PLAN, ZONES,
     createSale, advance, rush, hold, release,
-    createTimeline, isFree, looksFree, countShown, aisleSeats, onAisle,
+    createTimeline, isFree, isTried, looksFree, countShown, aisleSeats, onAisle,
     rowOf, priceOf, pairsLeft, freeShare, adjacent, problems,
   };
   if (typeof module !== 'undefined') module.exports = Sim; else root.Sim = Sim;

@@ -143,7 +143,7 @@
   function drawLive() {
     const z = zone(), t = sinceOpen(), first = !seen.length, lost = [];
     $('grid').querySelectorAll('.seat').forEach((b, s) => {
-      const state = Sim.isFree(z, s, t) ? FREE : Sim.looksFree(z, s, t) ? HELD : SOLD;
+      const state = Sim.isFree(z, s, t) ? FREE : Sim.looksFree(z, s, t) || Sim.isTried(z, s, t) ? HELD : SOLD;
       if (state === seen[s]) return;
       seen[s] = state;
       b.classList.toggle('held', state === HELD);
@@ -276,12 +276,15 @@
     show('home');
   }
 
+  // The rows are made once and only the numbers change, so a number can be clicked while it is being updated.
   function drawAvail() {
     const t = Math.max(0, sinceOpen());
-    $('availRows').innerHTML = [...sale.zones.values()].sort((a, b) => a.id.localeCompare(b.id)).map(z => {
-      const n = Sim.countShown(z, t);
-      return `<tr><td>${z.id}</td><td><b class="${n ? '' : 'none'}">${n}</b></td></tr>`;
-    }).join('');
+    for (const b of $('availRows').querySelectorAll('button')) {
+      const n = Sim.countShown(sale.zones.get(b.dataset.zone), t);
+      b.textContent = n;
+      b.disabled = !n;
+      b.setAttribute('aria-label', `${b.dataset.zone} ว่าง ${n} ที่`);
+    }
   }
 
   /* ---------- clock ---------- */
@@ -302,6 +305,8 @@
       $('pos').textContent = num(Math.max(0, round.queue.place * (1 - done)));
       $('posBar').style.width = Math.min(1, done) * 100 + '%';
       if (done >= 1) openZones();
+    } else if (round.view === 'zones' && round.live && $('avail').open) {
+      drawAvail();
     } else if (round.view === 'seats' && round.live) {
       drawLive();
     } else if (round.view === 'pay' && $('busy').hidden) {
@@ -326,11 +331,15 @@
     if (round.skip || round.late) openZones(); else joinQueue(between(2000, 18000));
   });
   $('round').addEventListener('change', () => { round.date = $('round').value; save(); });
-  $('plan').addEventListener('click', e => {
+  // A zone on the plan and a green number in the free-seat list both lead straight to the seats.
+  function enterZone(e) {
     const z = e.target.closest('[data-zone]');
     if (!z) return;
+    $('avail').close();
     ask('กำลังโหลดผังที่นั่ง', between(0.4, 1), () => { round.zone = z.dataset.zone; openSeats(); });
-  });
+  }
+  $('plan').addEventListener('click', enterZone);
+  $('availRows').addEventListener('click', enterZone);
   $('grid').addEventListener('click', e => {
     const b = e.target.closest('.seat');
     if (b) pickSeat(Number(b.dataset.seat));
@@ -345,6 +354,10 @@
   $('quit').addEventListener('click', goHome);
 
   /* ---------- page load, also after F5 ---------- */
+  const priceTag = p => `<i style="background:var(--p${p})"></i>${num(p)}`;
+  $('availRows').innerHTML = [...Sim.ZONES].sort((a, b) => a.id.localeCompare(b.id)).map(z => `<tr><td>${z.id}</td>
+    <td>${[z.price, ...(z.cheapFrom < z.rows ? [Sim.priceOf(z, z.cheapFrom * z.cols)] : [])].map(priceTag).join('<br>')}</td>
+    <td><button data-zone="${z.id}"></button></td></tr>`).join('');
   $('plan').innerHTML = $('mini').innerHTML = planSvg;
   $('prices').innerHTML = '<li>ราคาบัตร</li>' + [4000, 3000, 2500, 2000, 1500, 1200, 900].map(p => `<li><i style="background:var(--p${p})"></i><span>${num(p)}</span></li>`).join('');
 
