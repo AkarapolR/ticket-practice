@@ -8,6 +8,7 @@
   const LIMIT = 20, WINDOW = 10, PAUSE = 15; // more than 20 requests in 10 s = a 15 s pause. Made-up numbers.
   const DATES = { 13: 'Sat 13 Feb 2027 19:00', 14: 'Sun 14 Feb 2027 19:00' };
   const TAKEN = 'ที่นั่งถูกเลือกแล้ว กรุณาเลือกที่นั่งใหม่ / The selected seat is not available. Please select new seat.';
+  const AISLE_SIDE = { E3J: 'ซ้ายสุด', E3K: 'ขวาสุด' };
   const IN_ROUND = ['event', 'queue', 'zones', 'seats', 'pay', 'blocked'];
 
   const now = () => Date.now() / 1000;
@@ -19,7 +20,9 @@
   let sale = null;       // rebuilt from round.seed
   let picked = [];       // seats ticked on this map
   let visit = 0;         // goes up on every page change, so late answers from an old page are ignored
+  let seen = [];         // live mode: last known state of each seat on this map
   const asking = new Set();
+  const FREE = 0, HELD = 1, SOLD = 2;
 
   const read = (store, key) => { try { return JSON.parse(store.getItem(key)); } catch { return null; } };
   const write = (store, key, value) => { try { store.setItem(key, JSON.stringify(value)); } catch { /* private mode */ } };
@@ -36,6 +39,8 @@
     for (const d of document.querySelectorAll('dialog[open]')) d.close();
     for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== name;
     $('quit').hidden = $('stripRound').hidden = !IN_ROUND.includes(name);
+    $('goal').textContent = !round ? '' : `เป้า ${round.want} ที่` + (!round.aisle ? ''
+      : name === 'seats' && AISLE_SIDE[round.zone] ? ` ${AISLE_SIDE[round.zone]}ของแถว` : ' E3J ซ้ายสุด หรือ E3K ขวาสุด');
     $('bar').hidden = !['zones', 'seats', 'pay'].includes(name);
     if (round && name !== 'blocked') { round.view = name; save(); }
     scrollTo(0, 0);
@@ -75,14 +80,15 @@
   }
 
   /* ---------- a round ---------- */
-  function start(level, skip, late) {
+  function start({ level, want, skip, late, aisle, live }) {
     const seed = Math.floor(Math.random() * 2 ** 31);
-    sale = Sim.createTimeline(level, seed);
+    sale = Sim.createTimeline(level, seed, aisle ? want : 0);
     round = {
-      level, skip, late, seed, view: 'event', date: '13', zone: null, queue: null, held: null, securedAt: null,
+      level, want, skip, late, aisle, live, seed, view: 'event', date: '13', zone: null, queue: null, held: null, securedAt: null,
       // late = just sold out; skipping the queue = as if you had a good place in it
       openAt: late ? now() - sale.sellOut : skip ? now() - sale.sellOut * 0.06 : now() + 5,
       requests: [], blockedUntil: 0, hits: 0, reloads: 0, blocks: 0,
+      lookFrom: null, foundIn: null, // aisle goal: when E3J or E3K first opened, and seconds until the first click on an aisle seat
     };
     show('event');
     tick();
@@ -103,6 +109,7 @@
     const z = zone(), at = sinceOpen();
     const prices = [...new Set([z.price, Sim.priceOf(z, z.soldAt.length - 1)])];
     $('legend').innerHTML = prices.map(p => `<span class="c${p}"><i style="background:var(--c)"></i>${num(p)}</span>`).join('')
+      + (round.live ? '<span><i class="other"></i>คนอื่นกำลังเลือก</span>' : '')
       + '<span><i class="yes">✓</i>ที่นั่งที่เลือก</span><span><i class="no"></i>ที่นั่งไม่ว่าง</span>';
     let html = '';
     for (let s = 0; s < z.soldAt.length; s++) {
@@ -116,7 +123,10 @@
     $('bZone').textContent = z.id;
     for (const g of $('mini').querySelectorAll('.z')) g.classList.toggle('on', g.dataset.zone === z.id);
     picked = [];
+    seen = [];
+    if (round.live) drawLive();
     drawPicked();
+    if (AISLE_SIDE[z.id]) round.lookFrom ??= now();
     show('seats');
     $('gridBox').scrollLeft = ($('grid').offsetWidth - $('gridBox').clientWidth) / 2;
   }
@@ -129,10 +139,26 @@
     $('bSeats').textContent = picked.map(seatName).join(', ') || '-';
   }
 
+  // Live mode: repaint the seats that other buyers chose, paid for or let go since the last tick.
+  function drawLive() {
+    const z = zone(), t = sinceOpen(), first = !seen.length, lost = [];
+    $('grid').querySelectorAll('.seat').forEach((b, s) => {
+      const state = Sim.isFree(z, s, t) ? FREE : Sim.looksFree(z, s, t) ? HELD : SOLD;
+      if (state === seen[s]) return;
+      seen[s] = state;
+      b.classList.toggle('held', state === HELD);
+      b.classList.toggle('x', state === SOLD);
+      b.classList.toggle('flash', !first && state !== SOLD);
+      b.setAttribute('aria-label', seatName(s) + ['', ' คนอื่นกำลังเลือก', ' ไม่ว่าง'][state]);
+      if (state !== FREE && picked.includes(s)) lost.push(s);
+    });
+    if (lost.length && $('busy').hidden) { markGone(lost); message(TAKEN); }
+  }
+
   function markGone(seats) {
     round.hits++;
     save();
-    for (const s of seats) {
+    if (!round.live) for (const s of seats) { // live mode paints seats itself
       seatButton(s).classList.add('x');
       seatButton(s).setAttribute('aria-label', seatName(s) + ' ไม่ว่าง');
     }
@@ -146,6 +172,7 @@
     const others = [...picked, ...asking];
     if (others.length >= MAX_SEATS) return message(`สามารถจองได้สูงสุด ${MAX_SEATS} ใบต่อครั้ง`);
     if (others.some(x => Sim.priceOf(zone(), x) !== Sim.priceOf(zone(), s))) return message('กรุณาเลือกที่นั่งราคาเดียวกัน');
+    if (round.aisle && round.foundIn === null && Sim.aisleSeats(zone(), round.want).flat().includes(s)) round.foundIn = now() - round.lookFrom;
     ask('', between(0.12, 0.4), () => {
       asking.delete(s);
       seatButton(s).classList.remove('ask');
@@ -187,23 +214,28 @@
 
   function finish(paid) {
     const seats = paid ? round.held.seats : [], z = zone();
-    const wrong = paid ? Sim.problems(round.date, z, seats) : [], ok = paid && !wrong.length;
-    const why = { date: 'ผิดรอบ ต้องเป็นเสาร์ 13 ก.พ.', price: 'ราคาไม่ใช่ 1,500', apart: 'ไม่ใช่ 2 ที่ติดกัน' };
-    $('verdict').textContent = ok ? `ได้ 2 ที่ติดกันใน ${clock(round.securedAt)} นาที` : paid ? 'ได้บัตร แต่ไม่ตรงเป้าหมาย' : 'หมดเวลา ไม่ได้บัตรรอบนี้';
+    const wrong = paid ? Sim.problems(round.date, z, seats, round.want) : [], ok = paid && !wrong.length;
+    const why = { date: 'ผิดรอบ ต้องเป็นเสาร์ 13 ก.พ.', price: 'ราคาไม่ใช่ 1,500', count: `ได้ ${seats.length} ที่ แต่ตั้งเป้าไว้ ${round.want} ที่`, apart: 'ที่นั่งไม่ติดกันในแถวเดียว' };
+    const got = round.want === 1 ? 'ได้ 1 ที่' : `ได้ ${round.want} ที่ติดกัน`;
+    const onAisle = ok && Sim.onAisle(z, seats);
+    $('verdict').textContent = ok && round.aisle ? `${onAisle ? `${got} ริมทางเดินกลาง` : `${got} แต่ไม่ใช่ริมทางเดินกลาง`} ใน ${clock(round.securedAt)} นาที`
+      : ok ? `${got} ใน ${clock(round.securedAt)} นาที` : paid ? 'ได้บัตร แต่ไม่ตรงเป้าหมาย' : 'หมดเวลา ไม่ได้บัตรรอบนี้';
     $('advice').textContent = wrong.length ? wrong.map(w => why[w]).join(' และ ')
       : round.blocks ? 'โดนพักการใช้งาน ลองกดให้ช้าลง ไม่เกินวินาทีละครั้ง'
+        : ok && round.aisle && !onAisle ? 'ได้บัตรแล้ว ถือว่าใช้ได้ รอบหน้าลองไล่ริมให้ครบ 2 โซนก่อนค่อยเอาคู่อื่น'
         : !paid ? 'พอโซนเกือบเต็ม ไล่กดที่ที่ยังดูว่างทีละที่ ปิดด้วย ESC พอหมดแล้วกด F5 ที่เดิมอาจหลุดจริงในรอบถัดไป'
           : round.hits > 5 ? 'กดเจอที่ที่มีคนเลือกแล้วหลายครั้ง ถ้าเข้าโซนได้เร็ว ให้เริ่มจากแถวหลังก่อน' : 'ดีมาก ลองเพิ่มความเร็วอีกระดับ';
     const edge = seats.some(s => s % z.cols === 0 || s % z.cols === z.cols - 1);
     const fromDrop = seats.some(s => round.securedAt >= z.backFrom[s]);
     $('stats').innerHTML = rows([
       ...(paid ? [['ที่นั่ง', `${round.zone} ${seats.map(seatName).join(', ')}`], ['อยู่ริมโซน', edge ? 'ใช่' : 'ไม่ใช่'], ['เป็นที่นั่งหลุด', fromDrop ? 'ใช่' : 'ไม่ใช่']] : []),
+      ...(round.aisle ? [['เปิดผังจนกดที่ริมครั้งแรก', round.foundIn === null ? 'ยังไม่ได้กด' : round.foundIn.toFixed(1) + ' วินาที']] : []),
       ['เจอที่นั่งที่มีคนเลือกแล้ว', round.hits + ' ครั้ง'], ['กด F5', round.reloads + ' ครั้ง'], ['โดนพักการใช้งาน', round.blocks + ' ครั้ง'],
     ]);
-    write(localStorage, RESULTS, [{ ok, level: round.level, secs: round.securedAt }, ...(read(localStorage, RESULTS) || [])].slice(0, 50));
-    const { level, skip, late } = round;
+    write(localStorage, RESULTS, [{ ok, level: round.level, secs: round.securedAt, aisle: round.aisle, onAisle, foundIn: round.foundIn }, ...(read(localStorage, RESULTS) || [])].slice(0, 50));
+    const setup = round;
     endRound();
-    $('again').onclick = () => start(level, skip, late);
+    $('again').onclick = () => start(setup);
     show('done');
   }
 
@@ -217,6 +249,10 @@
     const past = read(localStorage, RESULTS) || [], won = past.filter(p => p.ok);
     $('past').hidden = !past.length;
     $('past').textContent = `ได้ตามเป้า ${won.length} จาก ${past.length} รอบ` + (won.length ? ` เร็วสุด ${clock(Math.min(...won.map(p => p.secs)))} นาที` : '');
+    const goal = past.filter(p => p.aisle), found = goal.filter(p => p.foundIn != null).map(p => p.foundIn);
+    $('pastAisle').hidden = !goal.length;
+    $('pastAisle').textContent = `โหมดริมทางเดิน ${goal.length} รอบ: ได้ริม ${goal.filter(p => p.onAisle).length} ได้คู่อื่น ${goal.filter(p => p.ok && !p.onAisle).length}`
+      + (found.length ? ` หาที่ริมเจอเร็วสุด ${Math.min(...found).toFixed(1)} วินาที` : '');
     show('home');
   }
 
@@ -246,6 +282,8 @@
       $('pos').textContent = num(Math.max(0, round.queue.place * (1 - done)));
       $('posBar').style.width = Math.min(1, done) * 100 + '%';
       if (done >= 1) openZones();
+    } else if (round.view === 'seats' && round.live) {
+      drawLive();
     } else if (round.view === 'pay' && $('busy').hidden) {
       const left = round.held.until - t;
       $('hold').textContent = clock(Math.max(0, left));
@@ -258,7 +296,8 @@
   /* ---------- buttons ---------- */
   $('setup').addEventListener('submit', e => {
     e.preventDefault();
-    start(document.querySelector('[name=level]:checked').value, $('skip').checked, $('late').checked);
+    const chosen = name => document.querySelector(`[name=${name}]:checked`).value;
+    start({ level: chosen('level'), want: Number(chosen('want')), skip: $('skip').checked, late: $('late').checked, aisle: $('aisle').checked, live: $('live').checked });
   });
   $('event').addEventListener('click', e => {
     const b = e.target.closest('[data-date]');
@@ -290,7 +329,8 @@
   $('prices').innerHTML = '<li>ราคาบัตร</li>' + [4000, 3000, 2500, 2000, 1500, 1200, 900].map(p => `<li><i style="background:var(--p${p})"></i><span>${num(p)}</span></li>`).join('');
 
   function resume() {
-    sale = Sim.createTimeline(round.level, round.seed);
+    round.want ??= 2; // a round saved before this choice existed
+    sale = Sim.createTimeline(round.level, round.seed, round.aisle ? round.want : 0);
     round.reloads++;
     if (round.blockedUntil > now()) { round.blockedUntil = now() + PAUSE; save(); return show('blocked'); }
     if (!allowed()) return;

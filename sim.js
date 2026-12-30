@@ -103,7 +103,7 @@
   // keeps showing the seat as free until then (shownUntil). Some buyers never pay: their pair looks free for a
   // long time although it is locked, and is really free only between backFrom and backUntil.
   // Used by booking.html, where the page only learns about seats by asking.
-  function createTimeline(level, seed) {
+  function createTimeline(level, seed, aisle = 0) { // aisle: how many seats an aisle goal needs, 0 = no such goal
     const { sellOut } = LEVELS[level], endsAt = sellOut + 120, rng = seeded(seed), zones = new Map();
     for (const z of ZONES) {
       const order = buyingOrder(z, rng), n = order.length, emptyAt = sellOut * (1 - 0.6 * z.heat);
@@ -113,18 +113,31 @@
         soldAt[s] = emptyAt * (1 - Math.pow(1 - (i + 1) / n, 2 / 3)); // soldShare turned round
         shownUntil[s] = soldAt[s] + 2 + 8 * rng();
       });
+      const neverPaid = seats => {
+        const soonest = Math.max(...seats.map(s => soldAt[s])) + 30; // unpaid seats come back at any time until the round ends
+        const from = soonest + (endsAt - 15 - soonest) * rng(), until = from + 1.5 + 3 * (1 - z.heat) + 3 * rng();
+        for (const s of seats) { backFrom[s] = from; backUntil[s] = until; shownUntil[s] = until + 2 + 8 * rng(); }
+      };
       for (let i = 0; i + 1 < n; i++) {
         const a = order[i], b = order[i + 1];
         if (!adjacent(z, [a, b]) || rng() > 0.06) continue;
-        const soonest = soldAt[b] + 30; // unpaid seats come back at any time until the round ends
-        const from = soonest + (endsAt - 15 - soonest) * rng(), until = from + 1.5 + 3 * (1 - z.heat) + 3 * rng();
-        for (const s of [a, b]) { backFrom[s] = from; backUntil[s] = until; shownUntil[s] = until + 2 + 8 * rng(); }
+        neverPaid([a, b]);
         i++;
       }
+      // Aisle practice: far more unpaid seats on the aisle than in a normal round, so there is something to hunt.
+      if (aisle) for (const seats of aisleSeats(z, aisle)) if (rng() < 0.4) neverPaid(seats);
       zones.set(z.id, { ...z, soldAt, backFrom, backUntil, shownUntil });
     }
     return { sellOut, endsAt, zones };
   }
+  // Per row, the `want` seats next to the middle aisle between E3K and E3J, at the target price. Stage at the top.
+  function aisleSeats(z, want) {
+    const from = { E3J: 0, E3K: z.cols - want }[z.id], list = [];
+    if (from === undefined) return list;
+    for (let r = 0; r < z.rows && r < z.cheapFrom; r++) list.push(Array.from({ length: want }, (_, i) => r * z.cols + from + i));
+    return list;
+  }
+  const onAisle = (z, seats) => aisleSeats(z, seats.length).some(group => group.every(s => seats.includes(s)));
   const isFree = (z, seat, t) => t < z.soldAt[seat] || (t >= z.backFrom[seat] && t < z.backUntil[seat]);
   const looksFree = (z, seat, t) => t < z.shownUntil[seat]; // what the map shows
   const countShown = (z, t) => z.shownUntil.reduce((n, until) => n + (t < until), 0);
@@ -188,22 +201,27 @@
     return free / all;
   }
 
-  const adjacent = (z, seats) =>
-    seats.length === 2 && rowOf(z, seats[0]) === rowOf(z, seats[1]) && Math.abs(seats[0] - seats[1]) === 1;
+  // Side by side in one row. One seat on its own counts too.
+  const together = (z, seats) => {
+    const sorted = [...seats].sort((a, b) => a - b);
+    return sorted.every((s, i) => s === sorted[0] + i && rowOf(z, s) === rowOf(z, sorted[0]));
+  };
+  const adjacent = (z, seats) => seats.length === 2 && together(z, seats);
 
   // What is wrong with a purchase, compared with the goal. Empty list = exactly what you wanted.
-  function problems(date, z, seats) {
+  function problems(date, z, seats, want = 2) {
     const list = [];
     if (date !== TARGET.date) list.push('date');
     if (seats.some(s => priceOf(z, s) !== TARGET.price)) list.push('price');
-    if (!adjacent(z, seats)) list.push('apart');
+    if (seats.length !== want) list.push('count');
+    if (!together(z, seats)) list.push('apart');
     return list;
   }
 
   const Sim = {
     LEVELS, TARGET, FEE, FREE, PLAN, ZONES,
     createSale, advance, rush, hold, release,
-    createTimeline, isFree, looksFree, countShown,
+    createTimeline, isFree, looksFree, countShown, aisleSeats, onAisle,
     rowOf, priceOf, pairsLeft, freeShare, adjacent, problems,
   };
   if (typeof module !== 'undefined') module.exports = Sim; else root.Sim = Sim;
