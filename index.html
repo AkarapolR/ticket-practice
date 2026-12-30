@@ -55,6 +55,7 @@ fieldset label:has(:checked){background:var(--onteal);color:#fff}
 fieldset label:has(:focus-visible){outline:3px solid #fff;outline-offset:2px}
 .check{display:flex;align-items:center;gap:10px;min-height:44px;margin-block:8px;cursor:pointer}
 .check input{width:22px;height:22px;accent-color:var(--onteal)}
+.other{color:inherit;border:2px solid var(--onteal);border-radius:10px;padding:10px 14px;text-decoration:none;line-height:1.45}.other b,.other span{display:block}.other b{text-decoration:underline}
 #past ol{margin:4px 0 0;padding:0;list-style:none;font-size:15px}
 #past li{display:grid;grid-template-columns:4.5em 3.5em 1fr;gap:8px;border-top:1px solid color-mix(in srgb,var(--onteal) 30%,transparent);padding:3px 0}
 figure{margin:0;padding:clamp(16px,3vw,40px);display:flex;flex-direction:column;justify-content:center;gap:8px}
@@ -151,6 +152,7 @@ footer{text-align:center}footer p{max-width:90ch;margin-inline:auto}
         <label class="check"><input type="checkbox" id="skip">ข้ามการรอคิว ไปหน้าเลือกรอบทันที</label>
         <button class="go">เริ่มซ้อม</button>
       </form>
+      <a class="other" href="booking.html"><b>ซ้อมแบบหน้าเว็บขายบัตร</b><span>ผังไม่อัปเดตเอง มีหน้าต่างเตือน กด F5 หาที่นั่งหลุดได้</span></a>
       <div id="past" hidden><p id="pastSum"></p><ol id="pastList"></ol></div>
     </div>
     <figure>
@@ -218,6 +220,7 @@ footer{text-align:center}footer p{max-width:90ch;margin-inline:auto}
 <div id="busy" hidden><p id="busyText"></p></div>
 
 <script src="sim.js"></script>
+<script src="plan.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>ซ้อมกดบัตร แบบหน้าเว็บขายบัตร</title>
+<meta name="description" content="หน้าซ้อมกดบัตรคอนเสิร์ตแบบจำลอง ไม่ใช่เว็บขายบัตร ไม่มีการจองหรือจ่ายเงินจริง">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#14c6ba">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314c6ba'/%3E%3Cpath d='M6 8h9v9H6zM17 8h9v9h-9zM5 19h11v5H5zM17 19h10v5H17z' fill='%2304211f'/%3E%3C/svg%3E">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light;--red:#d90d0d;--redbg:linear-gradient(90deg,#b00000,#ee0000);--line:#ddd;--soft:#6b6b6b;
+  --bg:#000;--ink:#fff;--pitch:#a4de35;
+  --p900:#d3191c;--p1200:#6a40ff;--p1500:#14c6ba;--p2000:#a21fdd;--p2500:#ff6b16;--p3000:#f0da2a;--p4000:#ff45b5}
+*{box-sizing:border-box;min-width:0;touch-action:manipulation}
+[hidden]{display:none!important}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:#fff;color:#222;font:16px/1.6 Anuphan,"Noto Sans Thai",sans-serif;overflow-x:clip}
+main{flex:1;display:flex;flex-direction:column}
+h1,h2,p,dl,dd{margin:0}h1,h2{line-height:1.35;text-wrap:balance}h1:focus,h2:focus{outline:0}
+button,select{font:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid #2a7fff;outline-offset:2px}
+.red{border:0;border-radius:99px;background:var(--redbg);color:#fff;font-weight:600;font-size:18px;min-height:46px;padding:8px 28px}
+.red:disabled{background:#a9a9a9;cursor:not-allowed}
+.plain{border:0;background:none;color:var(--soft);min-height:44px;padding:8px 12px}
+
+/* practice strip: always says this is not a shop */
+#strip{position:sticky;top:0;z-index:5;background:#14c6ba;color:#04211f;display:flex;align-items:center;gap:6px 18px;flex-wrap:wrap;padding:4px max(16px,3vw);font-size:15px}
+#strip b{font-variant-numeric:tabular-nums}#strip p:first-child{font-weight:600}
+#strip button{margin-inline-start:auto;border:1.5px solid;border-radius:8px;background:none;color:inherit;min-height:36px;padding:2px 12px}
+
+#bar{border-top:3px solid var(--red)}#bar .wide{display:flex;align-items:center;gap:8px 28px;flex-wrap:wrap;padding-block:14px}#bar strong{font-size:22px}#bar p{color:#999}#bar span{color:var(--red);font-weight:600;margin-inline:6px}#bar .off{color:#888}
+.wide{width:100%;max-width:1200px;margin-inline:auto;padding-inline:16px}
+.mid{width:100%;max-width:640px;margin:auto;padding:32px 16px;display:grid;gap:16px}
+.center{text-align:center}
+.count{font-size:clamp(56px,14vw,96px);font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
+.bar{height:12px;border-radius:6px;background:#e5e5e5;overflow:hidden}.bar i{display:block;height:100%;background:var(--red)}
+
+/* start */
+fieldset{border:0;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+legend{padding:0;margin-bottom:6px;font-weight:600}
+fieldset label{border:2px solid #222;border-radius:10px;padding:8px;text-align:center;line-height:1.35;cursor:pointer}
+fieldset b,fieldset span{display:block}fieldset input{position:absolute;opacity:0}
+fieldset label:has(:checked){background:#222;color:#fff}fieldset label:has(:focus-visible){outline:3px solid #2a7fff;outline-offset:2px}
+.check{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}.check input{width:22px;height:22px;accent-color:#222}
+#home form{display:grid;gap:14px}
+#home ul{margin:0;padding-inline-start:1.2em}
+#home a{color:inherit}
+
+/* event page */
+.rounds{background:#222;color:#fff;border-radius:8px;overflow:hidden}
+.rounds>div{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 18px;border-top:2px solid #000}
+.rounds>p{background:#0c0c0c;padding:16px 18px}
+
+/* step banner */
+.hero{background:linear-gradient(90deg,#2c2826,#7a7069);color:#fff}
+.hero .wide{display:grid;grid-template-columns:200px minmax(0,1fr);gap:28px;padding-block:20px;align-items:center}
+.step{text-align:end;font-size:19px;line-height:1.4}.step b{display:block;font-size:32px;font-weight:600}
+.hero h2{font-size:21px;font-weight:600;padding-bottom:10px;border-bottom:1px solid #ffffff55}
+.pickRound{display:flex;gap:10px 16px;align-items:center;flex-wrap:wrap;margin-top:14px}
+.pickRound select{flex:0 1 280px;min-height:40px;border:1px solid #fff;border-radius:3px;background:#5a514b;color:#fff;padding:4px 12px}
+.pickRound button{min-height:40px;border:0;border-radius:4px;background:#eee;color:#222;padding:4px 18px}
+.dark{flex:1;background:#000;color:#fff;padding-block:22px 40px}
+.hint{text-align:center;color:#9b9b9b;font-style:italic;margin-bottom:14px}
+
+/* zones */
+.zones{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:28px;align-items:start}
+svg{display:block;width:100%;height:auto}
+svg text{font:600 14px Anuphan,sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.r0 text{font-size:12px}.r2 text{font-size:23px}
+.z path{stroke:#000;stroke-width:3}.z text{fill:#04211f}.l900 text,.l2000 text{fill:#fff}
+#plan .z{cursor:pointer}#plan .z:hover path{stroke:#fff}
+.p900{fill:var(--p900)}.p1200{fill:var(--p1200)}.p1500{fill:var(--p1500)}.p2000{fill:var(--p2000)}.p2500{fill:var(--p2500)}.p3000{fill:var(--p3000)}.p4000{fill:var(--p4000)}
+.prices{background:#fff;color:#111;border-radius:14px;padding:12px 0;margin:0;list-style:none}
+.prices li{display:grid;grid-template-columns:44% 1fr;border-top:1px solid var(--line);font-weight:600}
+.prices li:first-child{border:0;display:block;text-align:center}
+.prices span{padding:4px 12px;text-align:end}
+
+/* seats */
+.seatpage{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:28px;align-items:start}
+.legend{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 24px}
+.legend span{display:flex;align-items:center;gap:8px}.legend i{width:22px;height:22px;border-radius:50%}
+.stage{margin:18px auto 14px;border-top:5px solid #f01414;border-radius:50% 50% 0 0/26px 26px 0 0;text-align:center;padding-top:10px;letter-spacing:.2em}
+.scroll{overflow-x:auto;padding-bottom:8px}
+#grid{--s:32px;display:grid;grid-template-columns:28px repeat(var(--cols),var(--s));gap:3px;width:max-content;margin-inline:auto}
+#grid>span{position:sticky;left:0;z-index:1;background:#000;display:grid;place-items:center}
+.seat{width:var(--s);height:var(--s);padding:0;border:0;border-radius:50%;color:#fff;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;background:var(--c)}
+.c900{--c:var(--p900)}.c1200{--c:var(--p1200)}.c1500{--c:#0b9a90}.c2000{--c:var(--p2000)}.c2500{--c:#d8540a}.c3000{--c:#94830a}.c4000{--c:#d9259a}
+.seat.ask{opacity:.55}
+.seat.x{background:color-mix(in srgb,var(--c) 38%,#000);color:transparent;cursor:not-allowed;position:relative}
+.seat.x::after,.legend .no{content:"";box-shadow:inset 0 0 0 3px #e31b1b;background:linear-gradient(45deg,transparent 44%,#e31b1b 44% 56%,transparent 56%);border-radius:50%}
+.seat.x::after{position:absolute;inset:6px}
+.seat.me{background:#fff;color:#0a8f18;font-size:20px}
+.legend .yes{background:#fff;color:#0a8f18;display:grid;place-items:center;font-style:normal;font-weight:600}
+.box{background:#fff;color:#222;border-radius:4px;overflow:hidden;position:sticky;top:56px}
+.box h2{background:var(--redbg);color:#fff;font-size:18px;font-weight:600;padding:10px 16px}
+.box dl{padding:6px 16px}
+dl div{display:flex;justify-content:space-between;gap:14px;border-bottom:1px solid var(--line);padding:6px 0}dd{text-align:end;font-weight:600}
+.box .red{display:block;width:calc(100% - 32px);margin:10px 16px 4px}.box .plain{display:block;margin:0 auto 8px}
+#mini{background:#000;margin:14px 16px 0;padding:6px 20%}#mini .z:not(.on){opacity:.4}
+.ok{color:#199a19;border:1px solid;border-radius:3px;padding:0 6px;font-size:14px}
+
+/* message window */
+dialog{border:0;border-radius:8px;padding:18px 24px 20px;width:min(480px,calc(100vw - 32px));max-height:80vh;text-align:center;color:#222}
+dialog::backdrop{background:#000000b0}
+dialog h2{color:#e00000;font-size:23px;font-weight:600;margin-bottom:8px}dialog p{margin-bottom:18px;font-size:17px}
+#avail{width:min(360px,calc(100vw - 32px))}#avail h2{color:#222}
+#avail div{max-height:50vh;overflow-y:auto;margin-bottom:14px}
+table{width:100%;border-collapse:collapse}th{position:sticky;top:0;background:#fff}td,th{padding:4px;border-bottom:1px solid var(--line)}
+td b{color:#199a19}td b.none{color:#c00}
+
+#busy{position:fixed;inset:0;z-index:4;display:grid;place-items:center;background:#000000a0;color:#fff;font-size:19px;font-weight:600;text-align:center}
+#busy p::before{content:"";display:block;width:44px;height:44px;margin:0 auto 12px;border-radius:50%;border:5px solid #ffffff55;border-top-color:#fff;animation:turn .8s linear infinite}
+@keyframes turn{to{rotate:1turn}}
+footer{padding:14px 16px;text-align:center;font-size:14px;color:var(--soft);border-top:1px solid var(--line)}
+@media(max-width:860px){
+  .hero .wide{grid-template-columns:minmax(0,1fr);gap:10px}.step{text-align:start}.step b{display:inline;font-size:22px;margin-inline:4px}
+  .zones,.seatpage{grid-template-columns:minmax(0,1fr)}.r0 text,.r1 text{display:none}.r2 text{font-size:28px}
+  #grid{margin-inline:0}.box{position:static}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<div id="strip"><p>หน้าซ้อม ไม่ใช่เว็บขายบัตรจริง</p><p id="stripRound" hidden>หลังเปิดขาย <b id="clock">0:00</b></p><button id="quit" hidden>เลิกรอบนี้</button></div>
+<header id="bar" hidden><div class="wide"><strong>ซ้อมกดบัตร</strong><p><span>หน้าแรก</span> &gt; <span>เลือกรอบการแสดง</span> &gt; <span class="off">การสั่งซื้อ</span></p></div></header>
+<main>
+  <section id="home" class="mid">
+    <h1>ซ้อมกดบัตรแบบหน้าเว็บขายบัตร</h1>
+    <p>เป้าหมาย: เสาร์ 13 ก.พ. ราคา 1,500 บาท 2 ที่ติดกัน</p>
+    <ul>
+      <li>ผังที่นั่งไม่อัปเดตเอง ที่นั่งที่เห็นว่าว่างอาจมีคนเลือกไปแล้ว</li>
+      <li>เจอหน้าต่างเตือน กด <b>ESC</b> ปิด แล้วกดที่อื่น</li>
+      <li>กด <b>F5</b> เพื่อโหลดผังใหม่และหาที่นั่งหลุด รอบซ้อมจะเดินต่อ</li>
+      <li>กดหรือรีเฟรชถี่เกินไป จะโดนพักการเข้าใช้งาน</li>
+    </ul>
+    <form id="setup">
+      <fieldset>
+        <legend>ให้บัตรหมดเร็วแค่ไหน</legend>
+        <label><input type="radio" name="level" value="fast"><b>ไว</b><span>3 นาที</span></label>
+        <label><input type="radio" name="level" value="faster" checked><b>ไวมาก</b><span>2 นาที</span></label>
+        <label><input type="radio" name="level" value="brutal"><b>โหด</b><span>1 นาที</span></label>
+      </fieldset>
+      <label class="check"><input type="checkbox" id="skip">ข้ามการรอคิว</label>
+      <button class="red">เริ่มซ้อม</button>
+    </form>
+    <p id="past" hidden></p>
+    <p><a href="./">กลับไปหน้าซ้อมแบบเดิม</a></p>
+  </section>
+
+  <section id="event" class="mid" hidden>
+    <h2>ผังการแสดง &amp; รอบการแสดง</h2>
+    <p id="opens" role="status"></p>
+    <div class="rounds">
+      <p>คอนเสิร์ตจำลอง ราชมังคลากีฬาสถาน</p>
+      <div><span>วันเสาร์ที่ 13 กุมภาพันธ์ 2570</span><button class="red" data-date="13" disabled>19:00</button></div>
+      <div><span>วันอาทิตย์ที่ 14 กุมภาพันธ์ 2570</span><button class="red" data-date="14" disabled>19:00</button></div>
+    </div>
+  </section>
+
+  <section id="queue" class="mid center" hidden>
+    <h2>คุณอยู่ในคิว</h2>
+    <p class="count" id="pos">0</p>
+    <p>คนที่อยู่ก่อนหน้าคุณ</p>
+    <div class="bar"><i id="posBar"></i></div>
+    <p>ถึงคิวแล้วหน้านี้จะเปลี่ยนเอง อย่ารีเฟรช</p>
+  </section>
+
+  <section id="zones" hidden>
+    <div class="hero"><div class="wide">
+      <p class="step">ขั้นตอนที่ <b>1/4</b> เลือกรอบ &amp; โซนการแสดง</p>
+      <div><h2>คอนเสิร์ตจำลอง ราชมังคลากีฬาสถาน</h2>
+        <div class="pickRound"><label for="round">รอบการแสดง</label>
+          <select id="round"><option value="13">Sat 13 Feb 2027 19:00</option><option value="14">Sun 14 Feb 2027 19:00</option></select>
+          <button id="openAvail">ที่นั่งว่าง</button></div></div>
+    </div></div>
+    <div class="dark"><div class="wide">
+      <p class="hint">กรุณาคลิกที่ภาพเพื่อเลือกโซนที่นั่ง</p>
+      <div class="zones"><div id="plan"></div><ul class="prices" id="prices"></ul></div>
+    </div></div>
+  </section>
+
+  <section id="seats" hidden>
+    <div class="hero"><div class="wide">
+      <p class="step">ขั้นตอนที่ <b>2/4</b> เลือกที่นั่ง</p>
+      <div><h2>คอนเสิร์ตจำลอง ราชมังคลากีฬาสถาน</h2><p class="pickRound">รอบการแสดง : <span id="seatRound"></span></p></div>
+    </div></div>
+    <div class="dark"><div class="wide seatpage">
+      <div>
+        <div class="legend" id="legend"></div>
+        <p class="stage">STAGE</p>
+        <p class="hint">เลื่อนเพื่อดูที่นั่งทั้งหมด</p>
+        <div class="scroll" id="gridBox"><div id="grid"></div></div>
+      </div>
+      <div class="box">
+        <h2>รายละเอียดการจอง</h2>
+        <div id="mini"></div>
+        <dl><div><dt>รอบการแสดง</dt><dd id="bRound"></dd></div><div><dt>โซนที่นั่ง</dt><dd id="bZone"></dd></div>
+          <div><dt>สถานะ</dt><dd><span class="ok">AVAILABLE</span></dd></div><div><dt>ราคาบัตร</dt><dd id="bPrice"></dd></div><div><dt>จำนวนที่นั่ง</dt><dd id="bCount"></dd></div><div><dt>เลขที่นั่ง</dt><dd id="bSeats"></dd></div></dl>
+        <button class="red" id="confirm">ยืนยันที่นั่ง</button>
+        <button class="plain" id="back">‹ เลือกโซนอื่น</button>
+      </div>
+    </div></div>
+  </section>
+
+  <section id="pay" class="mid" hidden>
+    <h2>ขั้นตอนที่ 3/4 ตรวจรายการก่อนจ่าย</h2>
+    <p>ที่นั่งถูกเก็บไว้ให้อีก <b id="hold">1:00</b> นาที</p>
+    <dl id="bill"></dl>
+    <button class="red" id="payNow">จ่ายเงิน (จำลอง)</button>
+    <button class="plain" id="redo">ไม่ใช่ที่ต้องการ เลือกใหม่</button>
+  </section>
+
+  <section id="blocked" class="mid center" hidden>
+    <h2>พักการเข้าใช้งานชั่วคราว</h2>
+    <p>คุณกดหรือรีเฟรชถี่เกินไป ระบบมองว่าเป็นโปรแกรมอัตโนมัติ</p>
+    <p class="count" id="unblock">15</p>
+    <p id="blockTip" role="status"></p>
+    <button class="red" id="reload" disabled>โหลดหน้าใหม่</button>
+  </section>
+
+  <section id="done" class="mid" hidden>
+    <h2 id="verdict"></h2>
+    <p id="advice"></p>
+    <dl id="stats"></dl>
+    <button class="red" id="again">ซ้อมอีกรอบ</button>
+  </section>
+</main>
+<footer>หน้านี้ใช้ซ้อมเท่านั้น ไม่มีการจองหรือจ่ายเงินจริง และไม่เกี่ยวข้องกับผู้จัดหรือผู้ขายบัตรรายใด จำนวนที่นั่ง ความเร็ว และเกณฑ์การพักใช้งานเป็นค่าสมมติ</footer>
+
+<dialog id="message" aria-labelledby="messageTitle"><h2 id="messageTitle">Message</h2><p id="messageText"></p><form method="dialog"><button class="red">Close</button></form></dialog>
+<dialog id="avail" aria-labelledby="availTitle"><h2 id="availTitle">โซนที่นั่ง</h2><div><table><thead><tr><th>โซนที่นั่ง</th><th>ที่นั่งว่าง</th></tr></thead><tbody id="availRows"></tbody></table></div>
+  <button class="red" id="availReload">โหลดใหม่</button><form method="dialog"><button class="plain">ปิด</button></form></dialog>
+<div id="busy" hidden><p id="busyText"></p></div>
+<script src="sim.js"></script>
+<script src="plan.js"></script>
+<script src="booking.js"></script>
+</body>
+</html>

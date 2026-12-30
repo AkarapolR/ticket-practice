@@ -1,0 +1,304 @@
+/* Practice page that behaves like a ticket shop: the seat map is a snapshot, every click asks the "server",
+   and a refresh (F5) loads a new snapshot while the sale keeps going. The server is simulated in sim.js. */
+{
+  const $ = id => document.getElementById(id);
+  const ROUND = 'booking-round-v1';     // sessionStorage: the round being played, so F5 can continue it
+  const RESULTS = 'booking-results-v1'; // localStorage: past results
+  const HOLD = 60, MAX_SEATS = 4;
+  const LIMIT = 20, WINDOW = 10, PAUSE = 15; // more than 20 requests in 10 s = a 15 s pause. Made-up numbers.
+  const DATES = { 13: 'Sat 13 Feb 2027 19:00', 14: 'Sun 14 Feb 2027 19:00' };
+  const IN_ROUND = ['event', 'queue', 'zones', 'seats', 'pay', 'blocked'];
+
+  const now = () => Date.now() / 1000;
+  const between = (a, b) => a + Math.random() * (b - a);
+  const num = n => Math.round(n).toLocaleString('en-US');
+  const clock = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+
+  let round = null;      // saved after every change
+  let sale = null;       // rebuilt from round.seed
+  let picked = [];       // seats ticked on this map
+  let visit = 0;         // goes up on every page change, so late answers from an old page are ignored
+  const asking = new Set();
+
+  const read = (store, key) => { try { return JSON.parse(store.getItem(key)); } catch { return null; } };
+  const write = (store, key, value) => { try { store.setItem(key, JSON.stringify(value)); } catch { /* private mode */ } };
+  const save = () => write(sessionStorage, ROUND, round);
+  const sinceOpen = () => now() - round.openAt;
+  const zone = () => sale.zones.get(round.zone);
+  const seatName = s => String.fromCharCode(65 + Sim.rowOf(zone(), s)) + String(s % zone().cols + 1).padStart(2, '0');
+  const seatButton = s => $('grid').querySelector(`[data-seat="${s}"]`);
+
+  function show(name) {
+    visit++;
+    asking.clear();
+    $('busy').hidden = true;
+    for (const d of document.querySelectorAll('dialog[open]')) d.close();
+    for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== name;
+    $('quit').hidden = $('stripRound').hidden = !IN_ROUND.includes(name);
+    $('bar').hidden = !['zones', 'seats', 'pay'].includes(name);
+    if (round && name !== 'blocked') { round.view = name; save(); }
+    scrollTo(0, 0);
+    const h = $(name).querySelector('h1,h2');
+    h.tabIndex = -1;
+    h.focus({ preventScroll: true });
+  }
+
+  function message(text) {
+    $('messageText').textContent = text;
+    if (!$('message').open) $('message').showModal(); // ESC closes it
+  }
+
+  /* ---------- the pretend server ---------- */
+  // Counts one request. Returns false when there were too many and the visitor is paused.
+  function allowed() {
+    const t = now();
+    round.requests = [...round.requests.filter(x => t - x < WINDOW), t];
+    if (round.requests.length <= LIMIT) { save(); return true; }
+    round.requests = [];
+    round.blocks++;
+    round.blockedUntil = t + PAUSE;
+    save();
+    show('blocked');
+    return false;
+  }
+  // Sends one request and runs `then` when the answer arrives. With a text, the page is covered meanwhile.
+  function ask(text, seconds, then) {
+    if (!allowed()) return;
+    const from = visit;
+    if (text) { $('busyText').textContent = text; $('busy').hidden = false; }
+    setTimeout(() => {
+      if (visit !== from) return;
+      if (text) $('busy').hidden = true;
+      then();
+    }, seconds * 1000);
+  }
+
+  /* ---------- a round ---------- */
+  function start(level, skip) {
+    const seed = Math.floor(Math.random() * 2 ** 31);
+    sale = Sim.createTimeline(level, seed);
+    round = {
+      level, skip, seed, view: 'event', date: '13', zone: null, queue: null, held: null, securedAt: null,
+      openAt: skip ? now() - sale.sellOut * 0.06 : now() + 5, // skipping = as if you had a good place in the queue
+      requests: [], blockedUntil: 0, hits: 0, reloads: 0, blocks: 0,
+    };
+    show('event');
+    tick();
+  }
+
+  function joinQueue(place) {
+    round.queue = { place, from: now(), seconds: (4 + place / 2000) * Math.sqrt(sale.sellOut / 120) };
+    show('queue');
+  }
+
+  function openZones() {
+    $('round').value = round.date;
+    show('zones');
+  }
+
+  // The map shows what the server knew a few seconds ago, which is why a free-looking seat can be gone.
+  function openSeats() {
+    const z = zone(), at = Math.max(0, sinceOpen() - between(1, 4));
+    const prices = [...new Set([z.price, Sim.priceOf(z, z.soldAt.length - 1)])];
+    $('legend').innerHTML = prices.map(p => `<span class="c${p}"><i style="background:var(--c)"></i>${num(p)}</span>`).join('')
+      + '<span><i class="yes">✓</i>ที่นั่งที่เลือก</span><span><i class="no"></i>ที่นั่งไม่ว่าง</span>';
+    let html = '';
+    for (let s = 0; s < z.soldAt.length; s++) {
+      if (s % z.cols === 0) html += `<span>${seatName(s)[0]}</span>`;
+      const gone = !Sim.isFree(z, s, at);
+      html += `<button class="seat c${Sim.priceOf(z, s)}${gone ? ' x' : ''}" data-seat="${s}" aria-label="${seatName(s)}${gone ? ' ไม่ว่าง' : ''}">${seatName(s).slice(1)}</button>`;
+    }
+    $('grid').style.setProperty('--cols', z.cols);
+    $('grid').innerHTML = html;
+    $('seatRound').textContent = $('bRound').textContent = DATES[round.date];
+    $('bZone').textContent = z.id;
+    for (const g of $('mini').querySelectorAll('.z')) g.classList.toggle('on', g.dataset.zone === z.id);
+    picked = [];
+    drawPicked();
+    show('seats');
+    $('gridBox').scrollLeft = ($('grid').offsetWidth - $('gridBox').clientWidth) / 2;
+  }
+
+  function drawPicked() {
+    for (const b of $('grid').querySelectorAll('.me')) { b.classList.remove('me'); b.textContent = seatName(+b.dataset.seat).slice(1); }
+    for (const s of picked) { const b = seatButton(s); b.classList.add('me'); b.textContent = '✓'; }
+    $('bPrice').textContent = picked.length ? num(Sim.priceOf(zone(), picked[0])) : '-';
+    $('bCount').textContent = picked.length || '-';
+    $('bSeats').textContent = picked.map(seatName).join(', ') || '-';
+  }
+
+  function markGone(seats) {
+    round.hits++;
+    save();
+    for (const s of seats) {
+      seatButton(s).classList.add('x');
+      seatButton(s).setAttribute('aria-label', seatName(s) + ' ไม่ว่าง');
+    }
+    picked = picked.filter(s => !seats.includes(s));
+    drawPicked();
+  }
+
+  function pickSeat(s) {
+    if (asking.has(s) || seatButton(s).classList.contains('x')) return;
+    if (picked.includes(s)) { picked = picked.filter(x => x !== s); return drawPicked(); }
+    const others = [...picked, ...asking];
+    if (others.length >= MAX_SEATS) return message(`สามารถจองได้สูงสุด ${MAX_SEATS} ใบต่อครั้ง`);
+    if (others.some(x => Sim.priceOf(zone(), x) !== Sim.priceOf(zone(), s))) return message('กรุณาเลือกที่นั่งราคาเดียวกัน');
+    ask('', between(0.12, 0.4), () => {
+      asking.delete(s);
+      seatButton(s).classList.remove('ask');
+      if (Sim.isFree(zone(), s, sinceOpen())) { picked = [...picked, s].sort((a, b) => a - b); return drawPicked(); }
+      markGone([s]);
+      message(`ที่นั่ง ${seatName(s)} มีผู้อื่นเลือกไปแล้ว กรุณาเลือกที่นั่งใหม่`);
+    });
+    if (round.view === 'seats' && $('blocked').hidden) { asking.add(s); seatButton(s).classList.add('ask'); }
+  }
+
+  function confirmSeats() {
+    if (!picked.length) return message('กรุณาเลือกที่นั่ง');
+    ask('กำลังจองที่นั่ง', between(0.7, 1.4), () => {
+      const lost = picked.filter(s => !Sim.isFree(zone(), s, sinceOpen()));
+      if (lost.length) {
+        const names = lost.map(seatName).join(', ');
+        markGone(lost);
+        return message(`ที่นั่ง ${names} มีผู้อื่นจองไปก่อนแล้ว กรุณาเลือกที่นั่งใหม่`);
+      }
+      round.held = { seats: picked, until: now() + HOLD };
+      round.securedAt = sinceOpen();
+      openPay();
+    });
+  }
+
+  function openPay() {
+    const { seats } = round.held, each = Sim.priceOf(zone(), seats[0]);
+    const lines = [['รอบการแสดง', DATES[round.date]], ['โซนที่นั่ง', round.zone], ['เลขที่นั่ง', seats.map(seatName).join(', ')],
+      ['ราคาบัตร', `${num(each)} x ${seats.length}`], ['รวมค่าออกบัตรใบละ 30', num((each + Sim.FEE) * seats.length) + ' บาท']];
+    $('bill').innerHTML = rows(lines);
+    show('pay');
+  }
+  const rows = list => list.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+
+  function giveBack(text) {
+    round.held = round.securedAt = null;
+    openZones();
+    if (text) message(text);
+  }
+
+  function finish(paid) {
+    const seats = paid ? round.held.seats : [], z = zone();
+    const wrong = paid ? Sim.problems(round.date, z, seats) : [], ok = paid && !wrong.length;
+    const why = { date: 'ผิดรอบ ต้องเป็นเสาร์ 13 ก.พ.', price: 'ราคาไม่ใช่ 1,500', apart: 'ไม่ใช่ 2 ที่ติดกัน' };
+    $('verdict').textContent = ok ? `ได้ 2 ที่ติดกันใน ${clock(round.securedAt)} นาที` : paid ? 'ได้บัตร แต่ไม่ตรงเป้าหมาย' : 'หมดเวลา ไม่ได้บัตรรอบนี้';
+    $('advice').textContent = wrong.length ? wrong.map(w => why[w]).join(' และ ')
+      : round.blocks ? 'โดนพักการใช้งาน ลองกดให้ช้าลง ไม่เกินวินาทีละครั้ง'
+        : !paid ? 'พอโซนเต็ม ให้กด F5 ห่างกัน 3-5 วินาที แล้วมองหาวงกลมสีที่โผล่มาใหม่'
+          : round.hits > 5 ? 'เจอที่นั่งที่มีคนเลือกแล้วหลายครั้ง ลองกด F5 เร็วขึ้น หรือเริ่มจากแถวหลัง' : 'ดีมาก ลองเพิ่มความเร็วอีกระดับ';
+    const edge = seats.some(s => s % z.cols === 0 || s % z.cols === z.cols - 1);
+    const fromDrop = seats.some(s => round.securedAt >= z.backFrom[s]);
+    $('stats').innerHTML = rows([
+      ...(paid ? [['ที่นั่ง', `${round.zone} ${seats.map(seatName).join(', ')}`], ['อยู่ริมโซน', edge ? 'ใช่' : 'ไม่ใช่'], ['เป็นที่นั่งหลุด', fromDrop ? 'ใช่' : 'ไม่ใช่']] : []),
+      ['เจอที่นั่งที่มีคนเลือกแล้ว', round.hits + ' ครั้ง'], ['กด F5', round.reloads + ' ครั้ง'], ['โดนพักการใช้งาน', round.blocks + ' ครั้ง'],
+    ]);
+    write(localStorage, RESULTS, [{ ok, level: round.level, secs: round.securedAt }, ...(read(localStorage, RESULTS) || [])].slice(0, 50));
+    const { level, skip } = round;
+    endRound();
+    $('again').onclick = () => start(level, skip);
+    show('done');
+  }
+
+  function endRound() {
+    round = null;
+    try { sessionStorage.removeItem(ROUND); } catch { /* private mode */ }
+  }
+
+  function goHome() {
+    endRound();
+    const past = read(localStorage, RESULTS) || [], won = past.filter(p => p.ok);
+    $('past').hidden = !past.length;
+    $('past').textContent = `ได้ตามเป้า ${won.length} จาก ${past.length} รอบ` + (won.length ? ` เร็วสุด ${clock(Math.min(...won.map(p => p.secs)))} นาที` : '');
+    show('home');
+  }
+
+  function drawAvail() {
+    const t = Math.max(0, sinceOpen());
+    $('availRows').innerHTML = [...sale.zones.values()].sort((a, b) => a.id.localeCompare(b.id)).map(z => {
+      const n = Sim.countFree(z, t);
+      return `<tr><td>${z.id}</td><td><b class="${n ? '' : 'none'}">${n}</b></td></tr>`;
+    }).join('');
+  }
+
+  /* ---------- clock ---------- */
+  function tick() {
+    if (!round) return;
+    const t = now(), open = sinceOpen();
+    $('clock').textContent = clock(Math.max(0, open));
+    if (!$('blocked').hidden) {
+      const left = Math.ceil(round.blockedUntil - t);
+      $('unblock').textContent = Math.max(0, left);
+      $('reload').disabled = left > 0;
+      $('blockTip').textContent = left > 0 ? 'ถ้ารีเฟรชตอนนี้ เวลาจะเริ่มนับใหม่' : 'กด F5 หรือปุ่มนี้เพื่อกลับเข้าไป';
+    } else if (round.view === 'event') {
+      $('opens').textContent = open < 0 ? `เปิดขายในอีก ${Math.ceil(-open)} วินาที` : 'เปิดขายแล้ว';
+      for (const b of document.querySelectorAll('[data-date]')) b.disabled = open < 0;
+    } else if (round.view === 'queue') {
+      const done = (t - round.queue.from) / round.queue.seconds;
+      $('pos').textContent = num(Math.max(0, round.queue.place * (1 - done)));
+      $('posBar').style.width = Math.min(1, done) * 100 + '%';
+      if (done >= 1) openZones();
+    } else if (round.view === 'pay' && $('busy').hidden) {
+      const left = round.held.until - t;
+      $('hold').textContent = clock(Math.max(0, left));
+      if (left <= 0) giveBack('หมดเวลาชำระเงิน ที่นั่งถูกปล่อยแล้ว');
+    }
+    if (open > sale.endsAt && !round.held) finish(false);
+  }
+  setInterval(tick, 200);
+
+  /* ---------- buttons ---------- */
+  $('setup').addEventListener('submit', e => {
+    e.preventDefault();
+    start(document.querySelector('[name=level]:checked').value, $('skip').checked);
+  });
+  $('event').addEventListener('click', e => {
+    const b = e.target.closest('[data-date]');
+    if (!b) return;
+    round.date = b.dataset.date;
+    if (round.skip) openZones(); else joinQueue(between(2000, 18000));
+  });
+  $('round').addEventListener('change', () => { round.date = $('round').value; save(); });
+  $('plan').addEventListener('click', e => {
+    const z = e.target.closest('[data-zone]');
+    if (!z) return;
+    ask('กำลังโหลดผังที่นั่ง', between(0.4, 1), () => { round.zone = z.dataset.zone; openSeats(); });
+  });
+  $('grid').addEventListener('click', e => {
+    const b = e.target.closest('.seat');
+    if (b) pickSeat(Number(b.dataset.seat));
+  });
+  $('confirm').addEventListener('click', confirmSeats);
+  $('back').addEventListener('click', openZones);
+  $('openAvail').addEventListener('click', () => ask('กำลังโหลด', between(0.2, 0.6), () => { drawAvail(); $('avail').showModal(); }));
+  $('availReload').addEventListener('click', () => ask('', between(0.2, 0.6), drawAvail));
+  $('payNow').addEventListener('click', () => ask('กำลังจ่ายเงินจำลอง', 1.5, () => finish(true)));
+  $('redo').addEventListener('click', () => giveBack());
+  $('reload').addEventListener('click', () => location.reload());
+  $('quit').addEventListener('click', goHome);
+
+  /* ---------- page load, also after F5 ---------- */
+  $('plan').innerHTML = $('mini').innerHTML = planSvg;
+  $('prices').innerHTML = '<li>ราคาบัตร</li>' + [4000, 3000, 2500, 2000, 1500, 1200, 900].map(p => `<li><i style="background:var(--p${p})"></i><span>${num(p)}</span></li>`).join('');
+
+  function resume() {
+    sale = Sim.createTimeline(round.level, round.seed);
+    round.reloads++;
+    if (round.blockedUntil > now()) { round.blockedUntil = now() + PAUSE; save(); return show('blocked'); }
+    if (!allowed()) return;
+    if (round.view === 'queue') return joinQueue(20000); // a refresh sends you to the back
+    if (round.view === 'seats') return openSeats();
+    if (round.view === 'pay') return openPay();
+    if (round.view === 'zones') return openZones();
+    show('event');
+  }
+  round = read(sessionStorage, ROUND);
+  if (round) { resume(); tick(); } else goHome();
+}

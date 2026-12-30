@@ -91,6 +91,37 @@
     return { sellOut, zones };
   }
 
+  // Random numbers that repeat for the same seed, so a page refresh can rebuild the same sale.
+  const seeded = seed => () => {
+    seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+
+  // The whole sale worked out in advance: when each seat is sold, and when an unpaid pair comes back for a while.
+  // Used by booking.html, where the page only learns about seats by asking.
+  function createTimeline(level, seed) {
+    const { sellOut } = LEVELS[level], endsAt = sellOut + 120, rng = seeded(seed), zones = new Map();
+    for (const z of ZONES) {
+      const order = buyingOrder(z, rng), n = order.length, emptyAt = sellOut * (1 - 0.6 * z.heat);
+      const soldAt = new Float64Array(n), backFrom = new Float64Array(n).fill(Infinity), backUntil = new Float64Array(n);
+      order.forEach((s, i) => { soldAt[s] = emptyAt * (1 - Math.pow(1 - (i + 1) / n, 2 / 3)); }); // soldShare turned round
+      for (let i = 0; i + 1 < n; i++) {
+        const a = order[i], b = order[i + 1];
+        if (!adjacent(z, [a, b]) || rng() > 0.06) continue;
+        const soonest = soldAt[b] + 30; // unpaid seats come back at any time until the round ends
+        const from = soonest + (endsAt - 15 - soonest) * rng(), until = from + 5 + 10 * (1 - z.heat) + 8 * rng();
+        for (const s of [a, b]) { backFrom[s] = from; backUntil[s] = until; }
+        i++;
+      }
+      zones.set(z.id, { ...z, soldAt, backFrom, backUntil });
+    }
+    return { sellOut, endsAt, zones };
+  }
+  const isFree = (z, seat, t) => t < z.soldAt[seat] || (t >= z.backFrom[seat] && t < z.backUntil[seat]);
+  const countFree = (z, t) => z.soldAt.reduce((n, _, seat) => n + isFree(z, seat, t), 0);
+
   // Quick at first, slower near the end.
   const soldShare = x => (x >= 1 ? 1 : 1 - Math.pow(1 - x, 1.5));
 
@@ -165,6 +196,7 @@
   const Sim = {
     LEVELS, TARGET, FEE, FREE, PLAN, ZONES,
     createSale, advance, rush, hold, release,
+    createTimeline, isFree, countFree,
     rowOf, priceOf, pairsLeft, freeShare, adjacent, problems,
   };
   if (typeof module !== 'undefined') module.exports = Sim; else root.Sim = Sim;
