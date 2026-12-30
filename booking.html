@@ -129,9 +129,9 @@ footer{padding:14px 16px;text-align:center;font-size:14px;color:var(--soft);bord
     <h1>ซ้อมกดบัตรแบบหน้าเว็บขายบัตร</h1>
     <p>เป้าหมาย: เสาร์ 13 ก.พ. ราคา 1,500 บาท 2 ที่ติดกัน</p>
     <ul>
-      <li>ผังที่นั่งไม่อัปเดตเอง ที่นั่งที่เห็นว่าว่างอาจมีคนเลือกไปแล้ว</li>
+      <li>ที่นั่งที่ดูว่างในผังอาจมีคนเลือกไว้แล้วแต่ยังไม่จ่าย กดแล้วจะขึ้นเตือน</li>
       <li>เจอหน้าต่างเตือน กด <b>ESC</b> ปิด แล้วกดที่อื่น</li>
-      <li>กด <b>F5</b> เพื่อโหลดผังใหม่และหาที่นั่งหลุด รอบซ้อมจะเดินต่อ</li>
+      <li>กด <b>F5</b> เพื่อโหลดผังใหม่ ที่เดิมอาจกลับมาดูว่าง และบางครั้งหลุดจริง รอบซ้อมเดินต่อ</li>
       <li>กดหรือรีเฟรชถี่เกินไป จะโดนพักการเข้าใช้งาน</li>
     </ul>
     <form id="setup">
@@ -142,6 +142,7 @@ footer{padding:14px 16px;text-align:center;font-size:14px;color:var(--soft);bord
         <label><input type="radio" name="level" value="brutal"><b>โหด</b><span>1 นาที</span></label>
       </fieldset>
       <label class="check"><input type="checkbox" id="skip">ข้ามการรอคิว</label>
+      <label class="check"><input type="checkbox" id="late">เริ่มตอนบัตรเพิ่งหมด ซ้อมกดหาที่หลุด</label>
       <button class="red">เริ่มซ้อม</button>
     </form>
     <p id="past" hidden></p>

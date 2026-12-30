@@ -99,28 +99,35 @@
     return ((t ^ t >>> 14) >>> 0) / 4294967296;
   };
 
-  // The whole sale worked out in advance: when each seat is sold, and when an unpaid pair comes back for a while.
+  // The whole sale worked out in advance. Another buyer locks a seat first (soldAt) and pays later, and the map
+  // keeps showing the seat as free until then (shownUntil). Some buyers never pay: their pair looks free for a
+  // long time although it is locked, and is really free only between backFrom and backUntil.
   // Used by booking.html, where the page only learns about seats by asking.
   function createTimeline(level, seed) {
     const { sellOut } = LEVELS[level], endsAt = sellOut + 120, rng = seeded(seed), zones = new Map();
     for (const z of ZONES) {
       const order = buyingOrder(z, rng), n = order.length, emptyAt = sellOut * (1 - 0.6 * z.heat);
       const soldAt = new Float64Array(n), backFrom = new Float64Array(n).fill(Infinity), backUntil = new Float64Array(n);
-      order.forEach((s, i) => { soldAt[s] = emptyAt * (1 - Math.pow(1 - (i + 1) / n, 2 / 3)); }); // soldShare turned round
+      const shownUntil = new Float64Array(n);
+      order.forEach((s, i) => {
+        soldAt[s] = emptyAt * (1 - Math.pow(1 - (i + 1) / n, 2 / 3)); // soldShare turned round
+        shownUntil[s] = soldAt[s] + 2 + 8 * rng();
+      });
       for (let i = 0; i + 1 < n; i++) {
         const a = order[i], b = order[i + 1];
         if (!adjacent(z, [a, b]) || rng() > 0.06) continue;
         const soonest = soldAt[b] + 30; // unpaid seats come back at any time until the round ends
-        const from = soonest + (endsAt - 15 - soonest) * rng(), until = from + 5 + 10 * (1 - z.heat) + 8 * rng();
-        for (const s of [a, b]) { backFrom[s] = from; backUntil[s] = until; }
+        const from = soonest + (endsAt - 15 - soonest) * rng(), until = from + 1.5 + 3 * (1 - z.heat) + 3 * rng();
+        for (const s of [a, b]) { backFrom[s] = from; backUntil[s] = until; shownUntil[s] = until + 2 + 8 * rng(); }
         i++;
       }
-      zones.set(z.id, { ...z, soldAt, backFrom, backUntil });
+      zones.set(z.id, { ...z, soldAt, backFrom, backUntil, shownUntil });
     }
     return { sellOut, endsAt, zones };
   }
   const isFree = (z, seat, t) => t < z.soldAt[seat] || (t >= z.backFrom[seat] && t < z.backUntil[seat]);
-  const countFree = (z, t) => z.soldAt.reduce((n, _, seat) => n + isFree(z, seat, t), 0);
+  const looksFree = (z, seat, t) => t < z.shownUntil[seat]; // what the map shows
+  const countShown = (z, t) => z.shownUntil.reduce((n, until) => n + (t < until), 0);
 
   // Quick at first, slower near the end.
   const soldShare = x => (x >= 1 ? 1 : 1 - Math.pow(1 - x, 1.5));
@@ -196,7 +203,7 @@
   const Sim = {
     LEVELS, TARGET, FEE, FREE, PLAN, ZONES,
     createSale, advance, rush, hold, release,
-    createTimeline, isFree, countFree,
+    createTimeline, isFree, looksFree, countShown,
     rowOf, priceOf, pairsLeft, freeShare, adjacent, problems,
   };
   if (typeof module !== 'undefined') module.exports = Sim; else root.Sim = Sim;

@@ -7,6 +7,7 @@
   const HOLD = 60, MAX_SEATS = 4;
   const LIMIT = 20, WINDOW = 10, PAUSE = 15; // more than 20 requests in 10 s = a 15 s pause. Made-up numbers.
   const DATES = { 13: 'Sat 13 Feb 2027 19:00', 14: 'Sun 14 Feb 2027 19:00' };
+  const TAKEN = 'ที่นั่งถูกเลือกแล้ว กรุณาเลือกที่นั่งใหม่ / The selected seat is not available. Please select new seat.';
   const IN_ROUND = ['event', 'queue', 'zones', 'seats', 'pay', 'blocked'];
 
   const now = () => Date.now() / 1000;
@@ -74,12 +75,13 @@
   }
 
   /* ---------- a round ---------- */
-  function start(level, skip) {
+  function start(level, skip, late) {
     const seed = Math.floor(Math.random() * 2 ** 31);
     sale = Sim.createTimeline(level, seed);
     round = {
-      level, skip, seed, view: 'event', date: '13', zone: null, queue: null, held: null, securedAt: null,
-      openAt: skip ? now() - sale.sellOut * 0.06 : now() + 5, // skipping = as if you had a good place in the queue
+      level, skip, late, seed, view: 'event', date: '13', zone: null, queue: null, held: null, securedAt: null,
+      // late = just sold out; skipping the queue = as if you had a good place in it
+      openAt: late ? now() - sale.sellOut : skip ? now() - sale.sellOut * 0.06 : now() + 5,
       requests: [], blockedUntil: 0, hits: 0, reloads: 0, blocks: 0,
     };
     show('event');
@@ -96,16 +98,16 @@
     show('zones');
   }
 
-  // The map shows what the server knew a few seconds ago, which is why a free-looking seat can be gone.
+  // The map also shows seats that others have locked but not paid for, so a free-looking seat can be taken.
   function openSeats() {
-    const z = zone(), at = Math.max(0, sinceOpen() - between(1, 4));
+    const z = zone(), at = sinceOpen();
     const prices = [...new Set([z.price, Sim.priceOf(z, z.soldAt.length - 1)])];
     $('legend').innerHTML = prices.map(p => `<span class="c${p}"><i style="background:var(--c)"></i>${num(p)}</span>`).join('')
       + '<span><i class="yes">✓</i>ที่นั่งที่เลือก</span><span><i class="no"></i>ที่นั่งไม่ว่าง</span>';
     let html = '';
     for (let s = 0; s < z.soldAt.length; s++) {
       if (s % z.cols === 0) html += `<span>${seatName(s)[0]}</span>`;
-      const gone = !Sim.isFree(z, s, at);
+      const gone = !Sim.looksFree(z, s, at);
       html += `<button class="seat c${Sim.priceOf(z, s)}${gone ? ' x' : ''}" data-seat="${s}" aria-label="${seatName(s)}${gone ? ' ไม่ว่าง' : ''}">${seatName(s).slice(1)}</button>`;
     }
     $('grid').style.setProperty('--cols', z.cols);
@@ -149,7 +151,7 @@
       seatButton(s).classList.remove('ask');
       if (Sim.isFree(zone(), s, sinceOpen())) { picked = [...picked, s].sort((a, b) => a - b); return drawPicked(); }
       markGone([s]);
-      message(`ที่นั่ง ${seatName(s)} มีผู้อื่นเลือกไปแล้ว กรุณาเลือกที่นั่งใหม่`);
+      message(TAKEN);
     });
     if (round.view === 'seats' && $('blocked').hidden) { asking.add(s); seatButton(s).classList.add('ask'); }
   }
@@ -159,9 +161,8 @@
     ask('กำลังจองที่นั่ง', between(0.7, 1.4), () => {
       const lost = picked.filter(s => !Sim.isFree(zone(), s, sinceOpen()));
       if (lost.length) {
-        const names = lost.map(seatName).join(', ');
         markGone(lost);
-        return message(`ที่นั่ง ${names} มีผู้อื่นจองไปก่อนแล้ว กรุณาเลือกที่นั่งใหม่`);
+        return message(TAKEN);
       }
       round.held = { seats: picked, until: now() + HOLD };
       round.securedAt = sinceOpen();
@@ -191,8 +192,8 @@
     $('verdict').textContent = ok ? `ได้ 2 ที่ติดกันใน ${clock(round.securedAt)} นาที` : paid ? 'ได้บัตร แต่ไม่ตรงเป้าหมาย' : 'หมดเวลา ไม่ได้บัตรรอบนี้';
     $('advice').textContent = wrong.length ? wrong.map(w => why[w]).join(' และ ')
       : round.blocks ? 'โดนพักการใช้งาน ลองกดให้ช้าลง ไม่เกินวินาทีละครั้ง'
-        : !paid ? 'พอโซนเต็ม ให้กด F5 ห่างกัน 3-5 วินาที แล้วมองหาวงกลมสีที่โผล่มาใหม่'
-          : round.hits > 5 ? 'เจอที่นั่งที่มีคนเลือกแล้วหลายครั้ง ลองกด F5 เร็วขึ้น หรือเริ่มจากแถวหลัง' : 'ดีมาก ลองเพิ่มความเร็วอีกระดับ';
+        : !paid ? 'พอโซนเกือบเต็ม ไล่กดที่ที่ยังดูว่างทีละที่ ปิดด้วย ESC พอหมดแล้วกด F5 ที่เดิมอาจหลุดจริงในรอบถัดไป'
+          : round.hits > 5 ? 'กดเจอที่ที่มีคนเลือกแล้วหลายครั้ง ถ้าเข้าโซนได้เร็ว ให้เริ่มจากแถวหลังก่อน' : 'ดีมาก ลองเพิ่มความเร็วอีกระดับ';
     const edge = seats.some(s => s % z.cols === 0 || s % z.cols === z.cols - 1);
     const fromDrop = seats.some(s => round.securedAt >= z.backFrom[s]);
     $('stats').innerHTML = rows([
@@ -200,9 +201,9 @@
       ['เจอที่นั่งที่มีคนเลือกแล้ว', round.hits + ' ครั้ง'], ['กด F5', round.reloads + ' ครั้ง'], ['โดนพักการใช้งาน', round.blocks + ' ครั้ง'],
     ]);
     write(localStorage, RESULTS, [{ ok, level: round.level, secs: round.securedAt }, ...(read(localStorage, RESULTS) || [])].slice(0, 50));
-    const { level, skip } = round;
+    const { level, skip, late } = round;
     endRound();
-    $('again').onclick = () => start(level, skip);
+    $('again').onclick = () => start(level, skip, late);
     show('done');
   }
 
@@ -222,7 +223,7 @@
   function drawAvail() {
     const t = Math.max(0, sinceOpen());
     $('availRows').innerHTML = [...sale.zones.values()].sort((a, b) => a.id.localeCompare(b.id)).map(z => {
-      const n = Sim.countFree(z, t);
+      const n = Sim.countShown(z, t);
       return `<tr><td>${z.id}</td><td><b class="${n ? '' : 'none'}">${n}</b></td></tr>`;
     }).join('');
   }
@@ -257,13 +258,13 @@
   /* ---------- buttons ---------- */
   $('setup').addEventListener('submit', e => {
     e.preventDefault();
-    start(document.querySelector('[name=level]:checked').value, $('skip').checked);
+    start(document.querySelector('[name=level]:checked').value, $('skip').checked, $('late').checked);
   });
   $('event').addEventListener('click', e => {
     const b = e.target.closest('[data-date]');
     if (!b) return;
     round.date = b.dataset.date;
-    if (round.skip) openZones(); else joinQueue(between(2000, 18000));
+    if (round.skip || round.late) openZones(); else joinQueue(between(2000, 18000));
   });
   $('round').addEventListener('change', () => { round.date = $('round').value; save(); });
   $('plan').addEventListener('click', e => {
