@@ -139,12 +139,13 @@
     $('bSeats').textContent = picked.map(seatName).join(', ') || '-';
   }
 
-  // Live mode: repaint the seats that other buyers chose, paid for or let go since the last tick.
+  // Live mode: repaint the seats that other buyers chose, paid for or changed their mind about since the last tick.
+  // An unpaid seat that is let go looks no different: only clicking it again tells. A crossed-out seat stays so until F5.
   function drawLive() {
     const z = zone(), t = sinceOpen(), first = !seen.length, lost = [];
     $('grid').querySelectorAll('.seat').forEach((b, s) => {
-      const state = Sim.isFree(z, s, t) ? FREE : Sim.looksFree(z, s, t) || Sim.isTried(z, s, t) ? HELD : SOLD;
-      if (state === seen[s]) return;
+      const state = Sim.isFree(z, s, t) && t < z.backFrom[s] ? FREE : Sim.looksFree(z, s, t) || Sim.isTried(z, s, t) ? HELD : SOLD;
+      if (state === seen[s] || seen[s] === SOLD) return;
       seen[s] = state;
       b.classList.toggle('held', state === HELD);
       b.classList.toggle('x', state === SOLD);
@@ -159,15 +160,15 @@
     round.hits++;
     save();
     if (!round.live) for (const s of seats) { // live mode paints seats itself
-      seatButton(s).classList.add('x');
-      seatButton(s).setAttribute('aria-label', seatName(s) + ' ไม่ว่าง');
+      seatButton(s).classList.add('x', 'retry'); // crossed out, but can be clicked again: it may be let go at any time
+      seatButton(s).setAttribute('aria-label', seatName(s) + ' มีคนเลือกแล้ว กดซ้ำได้');
     }
     picked = picked.filter(s => !seats.includes(s));
     drawPicked();
   }
 
   function pickSeat(s) {
-    if (asking.has(s) || seatButton(s).classList.contains('x')) return;
+    if (asking.has(s) || seatButton(s).matches('.x:not(.retry)')) return;
     if (picked.includes(s)) { picked = picked.filter(x => x !== s); return drawPicked(); }
     const others = [...picked, ...asking];
     if (others.length >= MAX_SEATS) return message(`สามารถจองได้สูงสุด ${MAX_SEATS} ใบต่อครั้ง`);
@@ -176,7 +177,11 @@
     ask('', between(0.12, 0.4), () => {
       asking.delete(s);
       seatButton(s).classList.remove('ask');
-      if (Sim.isFree(zone(), s, sinceOpen())) { picked = [...picked, s].sort((a, b) => a - b); return drawPicked(); }
+      if (Sim.isFree(zone(), s, sinceOpen())) {
+        if (!round.live) seatButton(s).classList.remove('x', 'retry');
+        picked = [...picked, s].sort((a, b) => a - b);
+        return drawPicked();
+      }
       markGone([s]);
       message(TAKEN);
     });
@@ -237,14 +242,15 @@
     const onAisle = ok && Sim.onAisle(z, seats);
     const edge = seats.some(s => s % z.cols === 0 || s % z.cols === z.cols - 1);
     const otherAisle = ok && edge && !onAisle;
+    const fromDrop = seats.some(s => round.securedAt >= z.backFrom[s]);
     $('verdict').textContent = ok && round.aisle ? `${onAisle ? `${got} ริมทางเดินกลาง` : otherAisle ? `${got} ริมทางเดิน แต่ไม่ใช่ฝั่งกลาง` : `${got} แต่ไม่ติดทางเดิน`} ใน ${clock(round.securedAt)} นาที`
       : ok ? `${got} ใน ${clock(round.securedAt)} นาที` : paid ? 'ได้บัตร แต่ไม่ตรงเป้าหมาย' : 'หมดเวลา ไม่ได้บัตรรอบนี้';
     $('advice').textContent = wrong.length ? wrong.map(w => why[w]).join(' และ ')
       : round.blocks ? 'โดนพักการใช้งาน ลองกดให้ช้าลง ไม่เกินวินาทีละครั้ง'
         : ok && round.aisle && !onAisle ? 'ได้บัตรแล้ว ถือว่าใช้ได้ รอบหน้าลองไล่ริมให้ครบ 2 โซนก่อนค่อยเอาคู่อื่น'
-        : !paid ? 'พอโซนเกือบเต็ม ไล่กดที่ที่ยังดูว่างทีละที่ ปิดด้วย ESC พอหมดแล้วกด F5 ที่เดิมอาจหลุดจริงในรอบถัดไป'
+        : !paid ? 'พอโซนเต็ม เลือกคู่ที่มีคนถือไว้ 2 ถึง 3 คู่ กดที่เดิมซ้ำ เจอเตือนกด ESC แล้วกดใหม่ จนกว่าจะหลุด'
+          : fromDrop ? 'ได้ที่นั่งหลุดจากการกดซ้ำ ทำแบบนี้ถูกแล้ว'
           : round.hits > 5 ? 'กดเจอที่ที่มีคนเลือกแล้วหลายครั้ง ถ้าเข้าโซนได้เร็ว ให้เริ่มจากแถวหลังก่อน' : 'ดีมาก ลองเพิ่มความเร็วอีกระดับ';
-    const fromDrop = seats.some(s => round.securedAt >= z.backFrom[s]);
     $('stats').innerHTML = rows([
       ...(paid ? [['ที่นั่ง', `${round.zone} ${seats.map(seatName).join(', ')}`], ['ติดทางเดิน', Sim.onAisle(z, seats) ? 'ใช่ ฝั่งกลาง' : edge ? 'ใช่ ฝั่งอื่น' : 'ไม่ใช่'], ['เป็นที่นั่งหลุด', fromDrop ? 'ใช่' : 'ไม่ใช่'], ['กรอกชื่อ', Math.round(round.filledIn) + ' วินาที']] : []),
       ...(round.aisle ? [['เปิดผังจนกดที่ริมครั้งแรก', round.foundIn === null ? 'ยังไม่ได้กด' : round.foundIn.toFixed(1) + ' วินาที']] : []),
