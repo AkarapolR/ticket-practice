@@ -209,16 +209,14 @@
   function drawHolders() {
     $('peopleError').textContent = '';
     $('holders').innerHTML = round.held.seats.map(s => `<fieldset><legend>ที่นั่ง ${seatName(s)}</legend>
-      <label><span>ชื่อและนามสกุล</span><input data-kind="name" autocomplete="off" autocapitalize="words" spellcheck="false"></label>
-      <label><span>เลขบัตรประชาชน 13 หลัก (ใช้เลขสมมติ)</span><input data-kind="id" autocomplete="off" inputmode="numeric" placeholder="0000000000000"></label></fieldset>`).join('');
+      <label><span>ชื่อและนามสกุล</span><input autocomplete="off" autocapitalize="words" spellcheck="false"></label></fieldset>`).join('');
   }
 
   // Only checks that the boxes are filled in. What was typed is never saved or sent.
   function pay() {
-    const filled = i => (i.dataset.kind === 'id' ? /^\d{13}$/.test(i.value.replace(/[\s-]/g, '')) : i.value.trim() !== '');
-    const inputs = [...$('holders').querySelectorAll('input')], wrong = inputs.filter(i => !filled(i));
+    const inputs = [...$('holders').querySelectorAll('input')], wrong = inputs.filter(i => !i.value.trim());
     for (const i of inputs) i.setAttribute('aria-invalid', wrong.includes(i));
-    $('peopleError').textContent = !wrong.length ? '' : wrong.some(i => !i.value.trim()) ? 'กรอกข้อมูลให้ครบทุกช่อง' : 'เลขบัตรประชาชนต้องมี 13 หลัก';
+    $('peopleError').textContent = wrong.length ? 'กรอกชื่อให้ครบทุกช่อง' : '';
     if (wrong.length) return wrong[0].focus();
     round.filledIn = now() - (round.held.until - HOLD);
     ask('กำลังจ่ายเงินจำลอง', 1.5, () => finish(true));
@@ -248,7 +246,7 @@
           : round.hits > 5 ? 'กดเจอที่ที่มีคนเลือกแล้วหลายครั้ง ถ้าเข้าโซนได้เร็ว ให้เริ่มจากแถวหลังก่อน' : 'ดีมาก ลองเพิ่มความเร็วอีกระดับ';
     const fromDrop = seats.some(s => round.securedAt >= z.backFrom[s]);
     $('stats').innerHTML = rows([
-      ...(paid ? [['ที่นั่ง', `${round.zone} ${seats.map(seatName).join(', ')}`], ['ติดทางเดิน', Sim.onAisle(z, seats) ? 'ใช่ ฝั่งกลาง' : edge ? 'ใช่ ฝั่งอื่น' : 'ไม่ใช่'], ['เป็นที่นั่งหลุด', fromDrop ? 'ใช่' : 'ไม่ใช่'], ['กรอกชื่อและเลขบัตร', Math.round(round.filledIn) + ' วินาที']] : []),
+      ...(paid ? [['ที่นั่ง', `${round.zone} ${seats.map(seatName).join(', ')}`], ['ติดทางเดิน', Sim.onAisle(z, seats) ? 'ใช่ ฝั่งกลาง' : edge ? 'ใช่ ฝั่งอื่น' : 'ไม่ใช่'], ['เป็นที่นั่งหลุด', fromDrop ? 'ใช่' : 'ไม่ใช่'], ['กรอกชื่อ', Math.round(round.filledIn) + ' วินาที']] : []),
       ...(round.aisle ? [['เปิดผังจนกดที่ริมครั้งแรก', round.foundIn === null ? 'ยังไม่ได้กด' : round.foundIn.toFixed(1) + ' วินาที']] : []),
       ['เจอที่นั่งที่มีคนเลือกแล้ว', round.hits + ' ครั้ง'], ['กด F5', round.reloads + ' ครั้ง'], ['โดนพักการใช้งาน', round.blocks + ' ครั้ง'],
     ]);
