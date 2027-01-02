@@ -12,6 +12,9 @@
   const TARGET = { date: '13', price: 1500 };
   const FEE = 30; // ticket issuing fee per seat, from the event page
   const FREE = 0, TAKEN = 1, MINE = 2;
+  // booking.html: unpaid seats are let go together every WAVE seconds after the opening, WAVES times.
+  // The rhythm comes from watching one real sale. Nobody has announced it, so it is a guess.
+  const WAVE = 180, WAVES = 4;
 
   const letters = (from, to) => {
     const a = from.charCodeAt(0), b = to.charCodeAt(0), step = a <= b ? 1 : -1;
@@ -102,11 +105,11 @@
   };
 
   // The whole sale worked out in advance. Another buyer locks a seat first (soldAt) and pays later, and the map
-  // keeps showing the seat as free until then (shownUntil). Some buyers never pay: their pair looks free for a
-  // long time although it is locked, and is really free only between backFrom and backUntil.
+  // keeps showing the seat as free until then (shownUntil). Some buyers never pay: their seat is let go in one of
+  // the waves and is really free again only between backFrom and backUntil.
   // Used by booking.html, where the page only learns about seats by asking.
   function createTimeline(level, seed, aisle = 0) { // aisle: how many seats an aisle goal needs, 0 = no such goal
-    const { sellOut } = LEVELS[level], endsAt = sellOut + 120, rng = seeded(seed), zones = new Map();
+    const { sellOut } = LEVELS[level], endsAt = WAVE * WAVES + 45, rng = seeded(seed), zones = new Map();
     for (const z of ZONES) {
       const order = buyingOrder(z, rng), n = order.length, emptyAt = sellOut * (1 - 0.6 * z.heat);
       const soldAt = new Float64Array(n), backFrom = new Float64Array(n).fill(Infinity), backUntil = new Float64Array(n);
@@ -123,26 +126,18 @@
         const from = last * Math.sqrt(rng()), until = Math.min(last, from + 3 + 7 * rng());
         for (const s of seats) { triedFrom[s] = from; triedUntil[s] = until; }
       }
-      const neverPaid = seats => {
-        const soonest = Math.max(...seats.map(s => soldAt[s])) + 30; // unpaid seats come back at any time until the round ends
-        const from = soonest + (endsAt - 15 - soonest) * rng();
-        // Others hunt for these seats too: often gone within 2 s, sometimes later, and sometimes only one of them is taken.
-        const until = from + 1 + 3 * (1 - z.heat) + 5 * rng() ** 2, slow = rng() < 0.3 ? seats[Math.floor(rng() * seats.length)] : -1;
-        const hides = rng() < 0.5; // half of them leave the map like a paid seat and show up again when they are let go
-        for (const s of seats) {
-          backFrom[s] = from; backUntil[s] = until + (s === slow ? 1 + 3 * rng() : 0);
-          if (hides) hiddenFrom[s] = shownUntil[s];
-          shownUntil[s] = backUntil[s] + 2 + 8 * rng();
-        }
-      };
-      for (let i = 0; i + 1 < n; i++) {
-        const a = order[i], b = order[i + 1];
-        if (!adjacent(z, [a, b]) || rng() > 0.14) continue;
-        neverPaid([a, b]);
-        i++;
-      }
       // Aisle practice: far more unpaid seats on the aisle than in a normal round, so there is something to hunt.
-      if (aisle) for (const seats of aisleSeats(z, aisle)) if (rng() < 0.4) neverPaid(seats);
+      const aimed = aisle ? aisleSeats(z, aisle).flat() : [];
+      // Every seat is let go on its own, so two neighbours in the same wave are luck. Each wave is smaller than the last.
+      for (let k = 0; k < WAVES; k++) for (let s = 0; s < n; s++) {
+        const wave = WAVE * (k + 1), share = (aimed.includes(s) ? 0.3 : 0.035) * 0.6 ** k;
+        if (rng() > share || backFrom[s] < Infinity || soldAt[s] > wave - 30) continue;
+        backFrom[s] = wave + 3 * rng();
+        // Others hunt for these seats too, faster in hot zones and at the harder levels.
+        backUntil[s] = backFrom[s] + (3 + 3 * (1 - z.heat) + 12 * rng() ** 2) * sellOut / 120;
+        if (rng() < 0.8) hiddenFrom[s] = shownUntil[s]; // most leave the map like a paid seat until they are let go
+        shownUntil[s] = backUntil[s] + 2 + 8 * rng();
+      }
       zones.set(z.id, { ...z, soldAt, backFrom, backUntil, shownUntil, hiddenFrom, triedFrom, triedUntil });
     }
     return { sellOut, endsAt, zones };
@@ -157,9 +152,10 @@
   const onAisle = (z, seats) => aisleSeats(z, seats.length).some(group => group.every(s => seats.includes(s)));
   const isTried = (z, seat, t) => t >= z.triedFrom[seat] && t < z.triedUntil[seat];
   const isFree = (z, seat, t) => (t < z.soldAt[seat] && !isTried(z, seat, t)) || (t >= z.backFrom[seat] && t < z.backUntil[seat]);
-  const looksFree = (z, seat, t) => // what the map and the list of free seats show
-    t < z.shownUntil[seat] && !isTried(z, seat, t) && !(t >= z.hiddenFrom[seat] && t < z.backFrom[seat]);
-  const countShown = (z, t) => z.soldAt.reduce((n, _, seat) => n + looksFree(z, seat, t), 0);
+  // What the map and the list of free seats show at second t. A seat let go after the last load does not show yet.
+  const looksFree = (z, seat, t, loaded = t) =>
+    t < z.shownUntil[seat] && !isTried(z, seat, t) && !(t >= z.hiddenFrom[seat] && loaded < z.backFrom[seat]);
+  const countShown = (z, t, loaded) => z.soldAt.reduce((n, _, seat) => n + looksFree(z, seat, t, loaded), 0);
 
   // Quick at first, slower near the end.
   const soldShare = x => (x >= 1 ? 1 : 1 - Math.pow(1 - x, 1.5));
@@ -238,7 +234,7 @@
   }
 
   const Sim = {
-    LEVELS, TARGET, FEE, FREE, PLAN, ZONES,
+    LEVELS, TARGET, FEE, FREE, WAVE, PLAN, ZONES,
     createSale, advance, rush, hold, release,
     createTimeline, isFree, isTried, looksFree, countShown, aisleSeats, onAisle,
     rowOf, priceOf, pairsLeft, freeShare, adjacent, problems,

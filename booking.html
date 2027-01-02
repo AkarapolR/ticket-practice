@@ -43,7 +43,7 @@ legend{padding:0;margin-bottom:6px;font-weight:600}
 fieldset label{border:2px solid #222;border-radius:10px;padding:8px;text-align:center;line-height:1.35;cursor:pointer}
 fieldset b,fieldset span{display:block}fieldset input{position:absolute;opacity:0}
 fieldset label:has(:checked){background:#222;color:#fff}fieldset label:has(:focus-visible){outline:3px solid #2a7fff;outline-offset:2px}
-.check{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}.check input{width:22px;height:22px;accent-color:#222}
+.check{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}.check input{flex:none;width:22px;height:22px;accent-color:#222}
 #home form{display:grid;gap:14px}
 #home ul{margin:0;padding-inline-start:1.2em}
 #home a{color:inherit}
@@ -144,9 +144,10 @@ footer{padding:14px 16px;text-align:center;font-size:14px;color:var(--soft);bord
     <h1>ซ้อมกดบัตรแบบหน้าเว็บขายบัตร</h1>
     <p>เป้าหมาย: เสาร์ 13 ก.พ. ราคา 1,500 บาท ที่นั่งติดกันในแถวเดียว</p>
     <ul>
-      <li>ที่นั่งที่ดูว่างในผังอาจมีคนเลือกไว้แล้วแต่ยังไม่จ่าย กดแล้วจะขึ้นเตือน</li>
-      <li>เจอหน้าต่างเตือน กด <b>ESC</b> ปิด แล้วกดที่เดิมซ้ำได้เรื่อยๆ ที่นั่งที่คนไม่จ่ายจะหลุดตามเวลาของมัน และหน้าจอไม่บอก</li>
-      <li>กด <b>F5</b> เพื่อโหลดผังใหม่ บางที่ที่เคยเป็นกากบาทจะกลับมาให้กดได้ รอบซ้อมเดินต่อ</li>
+      <li>ที่นั่งที่ดูว่างในผังอาจมีคนเลือกไว้แล้วแต่ยังไม่จ่าย กดแล้วจะขึ้นเตือน กด <b>ESC</b> ปิด แล้วกดที่เดิมซ้ำได้</li>
+      <li>ที่นั่งที่คนไม่จ่ายหลุดพร้อมกันทุก 3 นาทีหลังเปิดขาย (<b>3:00, 6:00, 9:00, 12:00</b>) ส่วนใหญ่เป็นที่เดี่ยว และน้อยลงทุกครั้ง</li>
+      <li>หน้าจอไม่บอกตอนที่นั่งหลุด ต้องกด <b>F5</b> หรือโหลด "ที่นั่งว่าง" ใหม่ รอบซ้อมเดินต่อ</li>
+      <li>จังหวะ 3 นาทีเป็นค่าสมมติจากการสังเกตงานเดียว เว็บจริงอาจไม่ตรง</li>
       <li>กดหรือรีเฟรชถี่เกินไป จะโดนพักการเข้าใช้งาน</li>
     </ul>
     <form id="setup">
@@ -164,8 +165,8 @@ footer{padding:14px 16px;text-align:center;font-size:14px;color:var(--soft);bord
         <label><input type="radio" name="want" value="4"><b>4</b></label>
       </fieldset>
       <label class="check"><input type="checkbox" id="skip">ข้ามการรอคิว</label>
-      <label class="check"><input type="checkbox" id="late">เริ่มตอนบัตรเพิ่งหมด ซ้อมกดหาที่หลุด</label>
-      <label class="check"><input type="checkbox" id="aisle"><span>ตั้งเป้าริมทางเดินกลาง<br>E3J ซ้ายสุด หรือ E3K ขวาสุด</span></label>
+      <label class="check"><input type="checkbox" id="late">เริ่ม 20 วินาทีก่อนที่นั่งหลุดครั้งแรก</label>
+      <label class="check"><input type="checkbox" id="aisle"><span>ตั้งเป้าริมทางเดินกลาง<br>E3J ซ้ายสุด หรือ E3K ขวาสุด ที่ริมหลุดบ่อยกว่าจริงเพื่อให้ได้ซ้อม</span></label>
       <label class="check"><input type="checkbox" id="live" checked><span>เห็นคนอื่นกดแบบเรียลไทม์ แต่ไม่โชว์ตอนที่นั่งหลุด<br>เว็บจริงไม่โชว์แบบนี้ เอาติ๊กออกเมื่ออยากซ้อมให้เหมือนจริง</span></label>
       <button class="red">เริ่มซ้อม</button>
     </form>
@@ -257,7 +258,7 @@ footer{padding:14px 16px;text-align:center;font-size:14px;color:var(--soft);bord
     <button class="red" id="again">ซ้อมอีกรอบ</button>
   </section>
 </main>
-<footer>หน้านี้ใช้ซ้อมเท่านั้น ไม่มีการจองหรือจ่ายเงินจริง และไม่เกี่ยวข้องกับผู้จัดหรือผู้ขายบัตรรายใด จำนวนที่นั่ง ความเร็ว และเกณฑ์การพักใช้งานเป็นค่าสมมติ</footer>
+<footer>หน้านี้ใช้ซ้อมเท่านั้น ไม่มีการจองหรือจ่ายเงินจริง และไม่เกี่ยวข้องกับผู้จัดหรือผู้ขายบัตรรายใด จำนวนที่นั่ง ความเร็ว จังหวะที่นั่งหลุด และเกณฑ์การพักใช้งานเป็นค่าสมมติ</footer>
 
 <dialog id="message" aria-labelledby="messageTitle"><h2 id="messageTitle">Message</h2><p id="messageText"></p><form method="dialog"><button class="red">Close</button></form></dialog>
 <dialog id="avail" aria-labelledby="availTitle"><h2 id="availTitle">โซนที่นั่ง</h2><div><table><thead><tr><th>โซนที่นั่ง</th><th>ราคา (บาท)</th><th>ที่นั่งว่าง</th></tr></thead><tbody id="availRows"></tbody></table></div>

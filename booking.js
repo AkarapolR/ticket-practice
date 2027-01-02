@@ -21,6 +21,7 @@
   let picked = [];       // seats ticked on this map
   let visit = 0;         // goes up on every page change, so late answers from an old page are ignored
   let seen = [];         // live mode: last known state of each seat on this map
+  let loadedAt = 0;      // when the map or the free-seat list was last loaded. Seats let go after that do not show yet.
   const asking = new Set();
   const FREE = 0, HELD = 1, SOLD = 2;
 
@@ -85,8 +86,8 @@
     sale = Sim.createTimeline(level, seed, aisle ? want : 0);
     round = {
       level, want, skip, late, aisle, live, seed, view: 'event', date: '13', zone: null, queue: null, held: null, securedAt: null,
-      // late = just sold out; skipping the queue = as if you had a good place in it
-      openAt: late ? now() - sale.sellOut : skip ? now() - sale.sellOut * 0.06 : now() + 5,
+      // late = 20 s before the first wave of unpaid seats; skipping the queue = as if you had a good place in it
+      openAt: late ? now() - (Sim.WAVE - 20) : skip ? now() - sale.sellOut * 0.06 : now() + 5,
       requests: [], blockedUntil: 0, hits: 0, reloads: 0, blocks: 0,
       lookFrom: null, foundIn: null, // aisle goal: when E3J or E3K first opened, and seconds until the first click on an aisle seat
     };
@@ -106,7 +107,7 @@
 
   // The map also shows seats that others have locked but not paid for, so a free-looking seat can be taken.
   function openSeats() {
-    const z = zone(), at = sinceOpen();
+    const z = zone(), at = loadedAt = sinceOpen();
     const prices = [...new Set([z.price, Sim.priceOf(z, z.soldAt.length - 1)])];
     $('legend').innerHTML = prices.map(p => `<span class="c${p}"><i style="background:var(--c)"></i>${num(p)}</span>`).join('')
       + (round.live ? '<span><i class="other"></i>คนอื่นกำลังเลือก</span>' : '')
@@ -140,12 +141,13 @@
   }
 
   // Live mode: repaint the seats that other buyers chose, paid for or changed their mind about since the last tick.
-  // An unpaid seat that is let go looks no different: only clicking it again tells. A crossed-out seat stays so until F5.
+  // An unpaid seat that is let go looks no different until F5: only clicking it again tells.
   function drawLive() {
     const z = zone(), t = sinceOpen(), first = !seen.length, lost = [];
     $('grid').querySelectorAll('.seat').forEach((b, s) => {
-      const state = Sim.isFree(z, s, t) && t < z.backFrom[s] ? FREE : Sim.looksFree(z, s, t) || Sim.isTried(z, s, t) ? HELD : SOLD;
-      if (state === seen[s] || seen[s] === SOLD) return;
+      const unseen = t >= z.backFrom[s] && loadedAt < z.backFrom[s];
+      const state = Sim.isFree(z, s, t) && !unseen ? FREE : Sim.looksFree(z, s, t, loadedAt) || Sim.isTried(z, s, t) ? HELD : SOLD;
+      if (state === seen[s]) return;
       seen[s] = state;
       b.classList.toggle('held', state === HELD);
       b.classList.toggle('x', state === SOLD);
@@ -248,8 +250,8 @@
     $('advice').textContent = wrong.length ? wrong.map(w => why[w]).join(' และ ')
       : round.blocks ? 'โดนพักการใช้งาน ลองกดให้ช้าลง ไม่เกินวินาทีละครั้ง'
         : ok && round.aisle && !onAisle ? 'ได้บัตรแล้ว ถือว่าใช้ได้ รอบหน้าลองไล่ริมให้ครบ 2 โซนก่อนค่อยเอาคู่อื่น'
-        : !paid ? 'พอโซนเต็ม เลือกคู่ที่มีคนถือไว้ 2 ถึง 3 คู่ กดที่เดิมซ้ำ เจอเตือนกด ESC แล้วกดใหม่ จนกว่าจะหลุด'
-          : fromDrop ? 'ได้ที่นั่งหลุดจากการกดซ้ำ ทำแบบนี้ถูกแล้ว'
+        : !paid ? 'พอบัตรหมด รอให้ครบ 3 นาที โหลด "ที่นั่งว่าง" ใหม่ทันที แล้วเข้าโซน 1,500 ที่เลขมากสุด หาคู่ที่ติดกัน'
+          : fromDrop ? 'ได้ที่นั่งที่เพิ่งหลุด จับจังหวะ 3 นาทีถูกแล้ว'
           : round.hits > 5 ? 'กดเจอที่ที่มีคนเลือกแล้วหลายครั้ง ถ้าเข้าโซนได้เร็ว ให้เริ่มจากแถวหลังก่อน' : 'ดีมาก ลองเพิ่มความเร็วอีกระดับ';
     $('stats').innerHTML = rows([
       ...(paid ? [['ที่นั่ง', `${round.zone} ${seats.map(seatName).join(', ')}`], ['ติดทางเดิน', Sim.onAisle(z, seats) ? 'ใช่ ฝั่งกลาง' : edge ? 'ใช่ ฝั่งอื่น' : 'ไม่ใช่'], ['เป็นที่นั่งหลุด', fromDrop ? 'ใช่' : 'ไม่ใช่'], ['กรอกชื่อ', Math.round(round.filledIn) + ' วินาที']] : []),
@@ -280,11 +282,15 @@
     show('home');
   }
 
+  function loadAvail() {
+    loadedAt = sinceOpen();
+    drawAvail();
+  }
   // The rows are made once and only the numbers change, so a number can be clicked while it is being updated.
   function drawAvail() {
     const t = Math.max(0, sinceOpen());
     for (const b of $('availRows').querySelectorAll('button')) {
-      const n = Sim.countShown(sale.zones.get(b.dataset.zone), t);
+      const n = Sim.countShown(sale.zones.get(b.dataset.zone), t, loadedAt);
       b.textContent = n;
       b.disabled = !n;
       b.setAttribute('aria-label', `${b.dataset.zone} ว่าง ${n} ที่`);
@@ -350,8 +356,8 @@
   });
   $('confirm').addEventListener('click', confirmSeats);
   $('back').addEventListener('click', openZones);
-  $('openAvail').addEventListener('click', () => ask('กำลังโหลด', between(0.2, 0.6), () => { drawAvail(); $('avail').showModal(); }));
-  $('availReload').addEventListener('click', () => ask('', between(0.2, 0.6), drawAvail));
+  $('openAvail').addEventListener('click', () => ask('กำลังโหลด', between(0.2, 0.6), () => { loadAvail(); $('avail').showModal(); }));
+  $('availReload').addEventListener('click', () => ask('', between(0.2, 0.6), loadAvail));
   $('people').addEventListener('submit', e => { e.preventDefault(); pay(); });
   $('redo').addEventListener('click', () => giveBack());
   $('reload').addEventListener('click', () => location.reload());
